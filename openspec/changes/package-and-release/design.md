@@ -2,7 +2,7 @@
 
 ## Context
 
-The repository currently has no application source, Dockerfile, or release workflow. The existing `.dockerignore` denies all build-context files until reviewed; `.gitignore` excludes private runtime configuration. The roadmap requires a Linux amd64 image, an explicit build-input allowlist, synthetic CI, an image privacy gate, and versioned public GHCR releases.
+The repository contains a synthetic-mode application, but no Dockerfile or release workflow. The existing `.dockerignore` denies all build-context files until reviewed; `.gitignore` excludes private runtime configuration. The roadmap requires a Linux amd64 image, an explicit build-input allowlist, synthetic CI, an image privacy gate, and versioned public GHCR releases.
 
 See [proposal.md](./proposal.md) and the capability contracts under `specs/`.
 
@@ -35,7 +35,9 @@ Include generic application code and synthetic defaults only. Supply non-secret 
 
 ### Inspect the complete candidate before public publication
 
-Build a candidate once, attach the intended provenance/SBOM, and inspect its layers, image configuration/history/labels, frontend assets, and attached metadata. The privacy job must also review the allowlist and run synthetic forbidden-value tests. Publish only the candidate digest that passed; do not rebuild or mutate the artifact between inspection and publication.
+Build a candidate once and bundle its image, provenance, and SBOM manifests in a content-addressed OCI image index. Inspect the index and all referenced image layers, image configuration/history/labels, frontend assets, and metadata. Also inspect any separately attached metadata that will be published; fail closed if its complete set cannot be identified and verified. The privacy job must also review the allowlist and run synthetic forbidden-value tests. Publish only the inspected index digest and verified metadata; do not rebuild or mutate them between inspection and publication.
+
+The index digest binds its referenced manifests and their contents. A separate OCI referrer is not bound by the subject image or index digest, so verify its own digest and promotion independently. Select tooling only if it preserves the index, its referenced artifacts, and any intended referrers through publication. If it cannot, block publication rather than publishing an incomplete or uninspected bundle.
 
 **Alternative considered:** Publish first, then scan the public tag. Rejected because a failed inspection would already have exposed the candidate publicly.
 
@@ -59,15 +61,15 @@ Select build, inspection, and metadata tooling during implementation only after 
 
 ## Risks / Trade-offs
 
-- [The application source may not exist when packaging work starts] → Apply the application/data change first; keep image and release tasks blocked until a synthetic application build is available.
+- [The existing application may not meet the packaging prerequisite] → Verify that it builds and runs in synthetic mode without household access; keep image and release tasks blocked if this prerequisite fails.
 - [A tool may scan the filesystem but miss image history or attached metadata] → Validate its coverage against synthetic forbidden fixtures in each required artifact surface before relying on it.
-- [OCI promotion may alter manifests or metadata] → Compare the published manifest digest with the inspected candidate and block promotion if it differs.
+- [OCI promotion may alter or omit the index or metadata] → Verify the inspected index and all intended metadata digests through promotion; block publication if preservation cannot be established.
 - [A broad Docker context may include excluded local files] → Preserve deny-by-default behavior until each required build input is reviewed and explicitly allowed.
 - [A public image tag is mutable] → Record and deploy the immutable digest; use tags for discovery only.
 
 ## Migration Plan
 
-No existing image or release pipeline needs migration. After the application/data implementation produces a synthetic runnable app, build and test a candidate locally, then wire pull-request validation and the privacy gate. Enable public publication only after synthetic forbidden-value tests pass for every inspected surface and the release job proves it publishes the inspected digest. Roll back by selecting a prior known-good digest; do not overwrite or rebuild a released digest.
+No existing image or release pipeline needs migration. After verifying the existing synthetic application, build and test a candidate locally, then wire pull-request validation and the privacy gate. Enable public publication only after synthetic forbidden-value tests pass for every inspected surface and the release job proves it publishes the inspected digest. Roll back by selecting a prior known-good digest; do not overwrite or rebuild a released digest.
 
 ## Open Questions
 

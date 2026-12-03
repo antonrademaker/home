@@ -8,7 +8,7 @@ The project intends to publish a reusable container image and versioned releases
 
 - Specify reproducible Linux amd64 image builds with a non-root runtime, targeted build inputs, and runtime-supplied configuration.
 - Require an explicit `.dockerignore` allowlist and image-level privacy checks, including layers, metadata, frontend assets, and attached provenance/SBOM.
-- Define CI validation and versioned public GHCR releases that publish only the image digest that passed the privacy gate.
+- Define CI validation and versioned public GHCR releases that publish only the immutable image index and bundled metadata that passed the privacy gate.
 - Require synthetic forbidden-value tests and preserve license notices while keeping personal author/contact details and local paths out of public image metadata.
 
 ## Capabilities

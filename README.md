@@ -70,6 +70,17 @@ The focused service-worker and reconnect tests also run with Node.js:
 node --test tests\offline-service-worker.test.cjs tests\reconnect-modal.test.cjs
 ```
 
+## Container
+
+Build the Linux amd64 image from the repository root and run it with synthetic data:
+
+```powershell
+docker build --platform linux/amd64 --tag home-energy-dashboard:local .
+docker run --rm -p 8080:8080 -e Energy__Mode=Synthetic -e Energy__Scenario=Normal home-energy-dashboard:local
+```
+
+Open `http://localhost:8080`. Change the synthetic scenario at runtime without rebuilding the image. Runtime settings use the `Energy__` environment-variable prefix; provide household settings through private runtime configuration and credentials through a secret manager, not build arguments or image files. Real-data mode requires the runtime settings described below.
+
 ## Runtime configuration
 
 Non-secret settings are bound from the `Energy` configuration section and can be supplied by an external configuration source. Synthetic mode is the committed default. The `Energy:Presentation:Locale`, `Energy:Presentation:TimeZone`, `Energy:Presentation:ExpensivePriceCutoff`, and `Energy:Polling:*Seconds` settings are generic examples, not household values.
