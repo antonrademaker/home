@@ -6,13 +6,18 @@ on:
 permissions:
   contents: read
 
+
+
 jobs:
+  
   validate:
     runs-on: ubuntu-latest
     env:
       Energy__Mode: Synthetic
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
