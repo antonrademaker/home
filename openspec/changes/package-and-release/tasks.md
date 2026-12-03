@@ -10,7 +10,7 @@
 
 ## 2. CI and image privacy gate
 
-- [ ] 2.1 Add pull-request CI for tests and image builds using synthetic configuration, no household network or credentials, and no registry write permission; verify a failing check blocks CI success.
+- [x] 2.1 Add pull-request CI for tests and image builds using synthetic configuration, no household network or credentials, and no registry write permission; verify a failing check blocks CI success.
 - [ ] 2.2 Select build and inspection tooling only after verifying it can build and preserve an OCI image index bundling the image, provenance, and SBOM, and inspect OCI layers, image config/history/labels, frontend assets, and all intended metadata; record the coverage and safe diagnostic behavior.
 - [ ] 2.3 Implement the BUILD-07 privacy gate over the complete candidate and reviewed build-input allowlist; verify checks fail closed and never print sensitive matches.
 - [ ] 2.4 Add synthetic forbidden-value tests for layer content, metadata, frontend assets, and attached provenance/SBOM; verify each fixture is detected without using real personal values or credentials.
