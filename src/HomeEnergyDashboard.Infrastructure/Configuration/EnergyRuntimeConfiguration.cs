@@ -1,0 +1,145 @@
+using System.Text.RegularExpressions;
+using HomeEnergyDashboard.Core.Contracts;
+using Microsoft.Extensions.Configuration;
+
+namespace HomeEnergyDashboard.Infrastructure.Configuration;
+
+public sealed partial class EnergyRuntimeConfiguration(IConfiguration configuration)
+{
+    public EnergyRuntimeOptions Read() =>
+        configuration.GetSection("Energy").Get<EnergyRuntimeOptions>() ?? new EnergyRuntimeOptions();
+
+    public string? ValidateStartup(EnergyRuntimeOptions options)
+    {
+        if (string.Equals(options.Mode, "Synthetic", StringComparison.OrdinalIgnoreCase))
+        {
+            return IsValidScenario(options.Scenario) ? null : "Energy:Scenario is not supported.";
+        }
+
+        if (!string.Equals(options.Mode, "HomeAssistant", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Energy:Mode must be Synthetic or HomeAssistant.";
+        }
+
+        if (!Uri.TryCreate(options.HomeAssistant.BaseUrl, UriKind.Absolute, out var baseUri) ||
+            (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps) ||
+            !string.IsNullOrEmpty(baseUri.UserInfo))
+        {
+            return "Energy:HomeAssistant:BaseUrl must be an absolute HTTP or HTTPS URL without embedded credentials.";
+        }
+
+        if (string.IsNullOrWhiteSpace(options.HomeAssistant.Token))
+        {
+            return "Energy:HomeAssistant:Token is required in HomeAssistant mode.";
+        }
+
+        if (!options.ProviderCoverageConfirmed)
+        {
+            return "Energy:ProviderCoverageConfirmed must be true before real data can be enabled.";
+        }
+
+        return null;
+    }
+
+    public string? ValidateArea(EnergyRuntimeOptions options, EnergyArea area)
+    {
+        var pollingSeconds = area switch
+        {
+            EnergyArea.Prices => options.Polling.PricesSeconds,
+            EnergyArea.Solar => options.Polling.SolarSeconds,
+            EnergyArea.Grid => options.Polling.GridSeconds,
+            EnergyArea.Vehicle => options.Polling.VehicleSeconds,
+            _ => 0
+        };
+
+        if (pollingSeconds is < 1 or > 3600)
+        {
+            return "invalid-polling-interval";
+        }
+
+        if (area == EnergyArea.Solar &&
+            (options.Solar.RefreshSeconds is < 60 or > 3600 ||
+             options.Solar.HistoryDays is < 1 or > 90))
+        {
+            return "invalid-solar-settings";
+        }
+
+        foreach (var role in RolesFor(area))
+        {
+            if (options.EntityMappings.TryGetValue(role.ToString(), out var entityId) &&
+                !EntityIdPattern().IsMatch(entityId))
+            {
+                return "invalid-entity-mapping";
+            }
+        }
+
+        if (area == EnergyArea.Prices &&
+            string.Equals(options.Mode, "HomeAssistant", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Enum.TryParse<PricingBasis>(options.PricingBasis, true, out var basis) ||
+                basis == PricingBasis.Unknown)
+            {
+                return "price-basis-unverified";
+            }
+        }
+
+        return null;
+    }
+
+    public TimeSpan GetPollingInterval(EnergyRuntimeOptions options, EnergyArea area)
+    {
+        var seconds = area switch
+        {
+            EnergyArea.Prices => options.Polling.PricesSeconds,
+            EnergyArea.Solar => options.Polling.SolarSeconds,
+            EnergyArea.Grid => options.Polling.GridSeconds,
+            EnergyArea.Vehicle => options.Polling.VehicleSeconds,
+            _ => throw new ArgumentOutOfRangeException(nameof(area))
+        };
+
+        return TimeSpan.FromSeconds(seconds);
+    }
+
+    public bool TryGetEntityId(EnergyRuntimeOptions options, EnergyRole role, out string entityId)
+    {
+        if (options.EntityMappings.TryGetValue(role.ToString(), out var configuredEntityId) &&
+            EntityIdPattern().IsMatch(configuredEntityId))
+        {
+            entityId = configuredEntityId;
+            return true;
+        }
+
+        entityId = string.Empty;
+        return false;
+    }
+
+    private static bool IsValidScenario(string scenario) =>
+        Enum.TryParse<SyntheticScenario>(scenario, true, out _);
+
+    private static IEnumerable<EnergyRole> RolesFor(EnergyArea area) => area switch
+    {
+        EnergyArea.Prices => [EnergyRole.ElectricityPriceIntervals],
+        EnergyArea.Solar =>
+        [
+            EnergyRole.SolarProductionPower, EnergyRole.SolarProductionForecast,
+            EnergyRole.SolarForecastRemainingToday, EnergyRole.SolarForecastTomorrow,
+            EnergyRole.SolarProductionEnergy, EnergyRole.SolarForecastSnapshots, EnergyRole.WeatherForecast
+        ],
+        EnergyArea.Grid => [EnergyRole.GridImportPower, EnergyRole.GridExportPower],
+        EnergyArea.Vehicle => [EnergyRole.VehicleChargingPower, EnergyRole.VehicleBatteryPercentage],
+        _ => []
+    };
+
+    [GeneratedRegex("^[a-z0-9_]+\\.[a-z0-9_]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex EntityIdPattern();
+}
+
+public enum SyntheticScenario
+{
+    Normal,
+    NegativePrices,
+    Missing,
+    Stale,
+    Charging,
+    Outage
+}

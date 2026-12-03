@@ -1,0 +1,686 @@
+using HomeEnergyDashboard.Core.Contracts;
+using HomeEnergyDashboard.SharedUI;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using System.Net;
+
+namespace HomeEnergyDashboard.Tests;
+
+public sealed class DashboardComponentTests
+{
+    [Fact]
+    public async Task Reading_card_renders_zero_as_a_measured_value_with_its_unit()
+    {
+        var retrievedAt = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var measurement = new Measurement(
+            EnergyRole.GridImportPower,
+            0m,
+            MeasurementUnit.Watt,
+            MeasurementAvailability.Available,
+            "synthetic",
+            retrievedAt,
+            retrievedAt);
+
+        var html = await RenderAsync<ReadingCard>(new Dictionary<string, object?>
+        {
+            [nameof(ReadingCard.Title)] = "Grid import",
+            [nameof(ReadingCard.Measurement)] = measurement,
+            [nameof(ReadingCard.AreaAvailability)] = AreaAvailability.Available,
+            [nameof(ReadingCard.NowUtc)] = retrievedAt,
+            [nameof(ReadingCard.Locale)] = "en-US"
+        });
+
+        Assert.Contains("0", html);
+        Assert.Contains(">W</span>", html);
+        Assert.DoesNotContain("reading-detail", html);
+        Assert.DoesNotContain("Unavailable", html);
+    }
+
+    [Fact]
+    public async Task Reading_card_marks_cached_values_stale_and_shows_their_age()
+    {
+        var retrievedAt = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var measurement = new Measurement(
+            EnergyRole.SolarProductionPower,
+            1250m,
+            MeasurementUnit.Watt,
+            MeasurementAvailability.Available,
+            "synthetic",
+            retrievedAt,
+            retrievedAt);
+
+        var html = await RenderAsync<ReadingCard>(new Dictionary<string, object?>
+        {
+            [nameof(ReadingCard.Title)] = "Solar",
+            [nameof(ReadingCard.Measurement)] = measurement,
+            [nameof(ReadingCard.AreaAvailability)] = AreaAvailability.Stale,
+            [nameof(ReadingCard.RetrievedAtUtc)] = retrievedAt,
+            [nameof(ReadingCard.NowUtc)] = retrievedAt.AddMinutes(30),
+            [nameof(ReadingCard.Locale)] = "en-US"
+        });
+
+        Assert.Contains("1,250", html);
+        Assert.Contains("Stale", html);
+        Assert.Contains("Updated 30 minutes ago", html);
+    }
+
+    [Fact]
+    public async Task Reading_card_does_not_render_unavailable_data_as_zero()
+    {
+        var html = await RenderAsync<ReadingCard>(new Dictionary<string, object?>
+        {
+            [nameof(ReadingCard.Title)] = "Vehicle battery",
+            [nameof(ReadingCard.AreaAvailability)] = AreaAvailability.Unavailable,
+            [nameof(ReadingCard.Locale)] = "nl-NL"
+        });
+
+        Assert.Contains("Niet beschikbaar", html);
+        Assert.DoesNotContain("0", html);
+    }
+
+    [Fact]
+    public async Task Forecast_card_shows_period_and_localized_unit_without_repeating_section_label()
+    {
+        var start = new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero);
+        var forecast = new Forecast(
+            EnergyRole.SolarProductionForecast,
+            ForecastQuantity.Energy,
+            1.25m,
+            MeasurementUnit.KilowattHour,
+            start,
+            start.AddHours(1),
+            "synthetic",
+            start,
+            start);
+
+        var html = await RenderAsync<ForecastCard>(new Dictionary<string, object?>
+        {
+            [nameof(ForecastCard.Forecast)] = forecast,
+            [nameof(ForecastCard.DisplayTimeZone)] = TimeZoneInfo.Utc,
+            [nameof(ForecastCard.Locale)] = "nl-NL"
+        });
+
+        Assert.DoesNotContain("Verwachting", html);
+        Assert.Contains("10:00", html);
+        Assert.Contains("11:00", html);
+        Assert.Contains("1,25", html);
+        Assert.Contains("kWh", html);
+    }
+
+    [Fact]
+    public async Task Dashboard_shows_failed_area_without_hiding_other_readings_or_diagnostic_details()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var solar = new SolarAreaData(
+            Measurement(EnergyRole.SolarProductionPower, 1250m, MeasurementUnit.Watt, now),
+            [])
+        {
+            WeatherAttribution = "Synthetic weather attribution"
+        };
+        var grid = new GridAreaData(
+            Measurement(EnergyRole.GridImportPower, 300m, MeasurementUnit.Watt, now),
+            Measurement(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, now));
+        var snapshot = new DashboardSnapshot(
+            new AreaSnapshot<PriceAreaData>(null, AreaAvailability.Unavailable, null, "synthetic-private-provider-detail"),
+            new AreaSnapshot<SolarAreaData>(solar, AreaAvailability.Available, now),
+            new AreaSnapshot<GridAreaData>(grid, AreaAvailability.Stale, now.AddMinutes(-20)),
+            new AreaSnapshot<VehicleAreaData>(null, AreaAvailability.Loading, null));
+
+        var html = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot,
+            [nameof(DashboardView.NowUtc)] = now,
+            [nameof(DashboardView.DisplayTimeZone)] = TimeZoneInfo.Utc,
+            [nameof(DashboardView.Locale)] = "nl-NL"
+        });
+
+        var visibleText = WebUtility.HtmlDecode(html);
+        Assert.Contains("Niet beschikbaar", html);
+        Assert.Contains("Thuis", html);
+        Assert.Contains("1.250", html);
+        Assert.Contains("+300", visibleText);
+        Assert.Contains("Netvermogen", visibleText);
+        Assert.DoesNotContain("+ = netafname", visibleText);
+        Assert.DoesNotContain("Gemeten", visibleText);
+        Assert.Contains("<h3>Huidige prijs</h3>", html);
+        Assert.DoesNotContain("<h3>Netafname</h3>", html);
+        Assert.DoesNotContain("<h3>Teruglevering</h3>", html);
+        Assert.Contains("Verouderd", html);
+        Assert.Contains("Laden", html);
+        Assert.Contains("<h2 id=\"forecast-heading\">Zonneverwachting</h2>", html);
+        Assert.Contains("<footer class=\"reading-detail dashboard-attribution\">Synthetic weather attribution</footer>", html);
+        Assert.Contains("Stroomrichting", html);
+        Assert.DoesNotContain("<p class=\"eyebrow\">Verwachting</p>", html);
+        Assert.DoesNotContain("<p class=\"eyebrow\">Voertuig</p>", html);
+        Assert.DoesNotContain("Elektriciteitsstroom", html);
+        Assert.DoesNotContain("Unavailable", html);
+        Assert.DoesNotContain("Stale", html);
+        Assert.DoesNotContain("Loading", html);
+        Assert.DoesNotContain("synthetic-private-provider-detail", html);
+        Assert.True(html.IndexOf("power-flow-card", StringComparison.Ordinal) <
+                    html.IndexOf("price-panel", StringComparison.Ordinal));
+        Assert.True(html.IndexOf("price-panel", StringComparison.Ordinal) <
+                    html.IndexOf("vehicle-section", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Dashboard_shows_export_as_negative_net_power_and_normalizes_kilowatts()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var grid = new GridAreaData(
+            Measurement(EnergyRole.GridImportPower, 0m, MeasurementUnit.Watt, now),
+            Measurement(EnergyRole.GridExportPower, 0.546m, MeasurementUnit.Kilowatt, now));
+        var snapshot = new DashboardSnapshot(
+            new AreaSnapshot<PriceAreaData>(null, AreaAvailability.Unavailable, null),
+            new AreaSnapshot<SolarAreaData>(null, AreaAvailability.Unavailable, null),
+            new AreaSnapshot<GridAreaData>(grid, AreaAvailability.Available, now),
+            new AreaSnapshot<VehicleAreaData>(null, AreaAvailability.Unavailable, null));
+
+        var html = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot,
+            [nameof(DashboardView.NowUtc)] = now,
+            [nameof(DashboardView.DisplayTimeZone)] = TimeZoneInfo.Utc,
+            [nameof(DashboardView.Locale)] = "nl-NL"
+        });
+        var visibleText = WebUtility.HtmlDecode(html);
+
+        Assert.Contains("-546", visibleText);
+        Assert.Contains("Netvermogen", visibleText);
+        Assert.DoesNotContain("− = teruglevering", visibleText);
+    }
+
+    [Fact]
+    public async Task Power_flow_indicator_points_from_grid_when_import_is_positive()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var html = await RenderAsync<PowerFlowIndicator>(new Dictionary<string, object?>
+        {
+            [nameof(PowerFlowIndicator.GridData)] = new GridAreaData(
+                Measurement(EnergyRole.GridImportPower, 300m, MeasurementUnit.Watt, now),
+                Measurement(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, now)),
+            [nameof(PowerFlowIndicator.GridAvailability)] = AreaAvailability.Available,
+            [nameof(PowerFlowIndicator.SolarProduction)] = Measurement(
+                EnergyRole.SolarProductionPower, 1250m, MeasurementUnit.Watt, now),
+            [nameof(PowerFlowIndicator.SolarAvailability)] = AreaAvailability.Available,
+            [nameof(PowerFlowIndicator.Locale)] = "en-US"
+        });
+
+        Assert.Contains("flow-drawingfromgrid", html);
+        Assert.Contains("Flow direction", html);
+        Assert.DoesNotContain("Electricity flow", html);
+        Assert.Contains("Drawing from grid", html);
+        Assert.Contains("Grid", html);
+        Assert.Contains("Home", html);
+    }
+
+    [Fact]
+    public async Task Power_flow_indicator_shows_local_solar_when_grid_exchange_is_zero()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var html = await RenderAsync<PowerFlowIndicator>(new Dictionary<string, object?>
+        {
+            [nameof(PowerFlowIndicator.GridData)] = new GridAreaData(
+                Measurement(EnergyRole.GridImportPower, 0m, MeasurementUnit.Watt, now),
+                Measurement(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, now)),
+            [nameof(PowerFlowIndicator.GridAvailability)] = AreaAvailability.Available,
+            [nameof(PowerFlowIndicator.SolarProduction)] = Measurement(
+                EnergyRole.SolarProductionPower, 1250m, MeasurementUnit.Watt, now),
+            [nameof(PowerFlowIndicator.SolarAvailability)] = AreaAvailability.Available,
+            [nameof(PowerFlowIndicator.Locale)] = "nl-NL"
+        });
+
+        Assert.Contains("flow-localsupply", html);
+        Assert.Contains("Lokale zonne-energie", html);
+        Assert.Contains("Zon", html);
+        Assert.Contains("Woning", html);
+    }
+
+    [Fact]
+    public async Task Solar_chart_shows_hourly_weather_and_only_completed_actuals_without_inventing_baselines()
+    {
+        var start = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var solar = new SolarAreaData(
+            Measurement(EnergyRole.SolarProductionPower, 500m, MeasurementUnit.Watt, start),
+            [new Forecast(EnergyRole.SolarProductionForecast, ForecastQuantity.Energy, 0.72m,
+                MeasurementUnit.KilowattHour, start, start.AddHours(1), "Synthetic", null, start)])
+        {
+            RemainingTodayKilowattHours = 1.25m,
+            TomorrowKilowattHours = 3.5m,
+            Weather = [new SolarWeatherHour(start, 8m, "cloudy", 80m)],
+            WeatherAttribution = "Synthetic weather attribution",
+            ForecastRetrievedAtUtc = start,
+            ActualEnergy =
+            [
+                new SolarEnergyHour(start.AddHours(-1), start, 0.4m),
+                new SolarEnergyHour(start, start.AddHours(1), 999m)
+            ],
+            Issues = ["SolarBaselineIssue"]
+        };
+        var html = WebUtility.HtmlDecode(await RenderAsync<SolarForecastPanel>(new Dictionary<string, object?>
+        {
+            [nameof(SolarForecastPanel.Data)] = solar,
+            [nameof(SolarForecastPanel.Availability)] = AreaAvailability.Available,
+            [nameof(SolarForecastPanel.NowUtc)] = start.AddMinutes(30),
+            [nameof(SolarForecastPanel.Locale)] = "nl-NL"
+        }));
+
+        Assert.Contains("Vandaag resterend", html);
+        Assert.Contains("1,25", html);
+        Assert.Contains("3,50", html);
+        Assert.Contains("Bewolkt", html);
+        Assert.Contains("Bewolking 80%", html);
+        Assert.Contains("8,0 °C", html);
+        Assert.Contains("0,72 kWh", html);
+        Assert.Contains("Werkelijk 0,40 kWh", html);
+        Assert.DoesNotContain("999", html);
+        Assert.DoesNotContain("solar-history", html);
+        Assert.DoesNotContain("Verwachting opgehaald", html);
+        Assert.DoesNotContain("Ontbrekende gegevens zijn geen nul", html);
+        Assert.DoesNotContain("Synthetic weather attribution", html);
+        Assert.Contains("class=\"overview-grid solar-summary\"", html);
+        Assert.Equal(2, html.Split("class=\"reading-card\"", StringSplitOptions.None).Length - 1);
+        Assert.Contains("Het archief met vaste voorspellingen is nog niet beschikbaar", html);
+        Assert.Contains("role=\"button\" tabindex=\"0\"", html);
+        Assert.Contains("aria-pressed=\"true\">Vandaag", html);
+        Assert.Contains("aria-pressed=\"false\">Morgen", html);
+        Assert.Equal(24, html.Split("class=\"solar-hour\"", StringSplitOptions.None).Length - 1);
+        Assert.Single(html.Split("class=\"solar-actual-bar\"", StringSplitOptions.None).Skip(1));
+    }
+
+    [Fact]
+    public async Task Solar_comparison_history_remains_available_without_explanatory_text()
+    {
+        var start = new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.Zero);
+        var capturedAt = start.AddHours(-4);
+        var baseline = new Forecast(EnergyRole.SolarProductionForecast, ForecastQuantity.Energy, 10m,
+            MeasurementUnit.KilowattHour, start.AddHours(10), start.AddHours(11), "Synthetic", null, capturedAt);
+        var solar = new SolarAreaData(
+            Measurement(EnergyRole.SolarProductionPower, 0m, MeasurementUnit.Watt, start), [])
+        {
+            ActualEnergy = Enumerable.Range(0, 24)
+                .Select(hour => new SolarEnergyHour(start.AddHours(hour), start.AddHours(hour + 1), 0.5m)).ToArray(),
+            Baselines = [new SolarForecastSnapshot(DateOnly.FromDateTime(start.Date), capturedAt, [baseline])]
+        };
+        var html = WebUtility.HtmlDecode(await RenderAsync<SolarForecastPanel>(new Dictionary<string, object?>
+        {
+            [nameof(SolarForecastPanel.Data)] = solar,
+            [nameof(SolarForecastPanel.Availability)] = AreaAvailability.Available,
+            [nameof(SolarForecastPanel.NowUtc)] = start.AddDays(1),
+            [nameof(SolarForecastPanel.Locale)] = "nl-NL"
+        }));
+
+        Assert.Contains("solar-history", html);
+        Assert.Contains("<table class=\"interval-table\">", html);
+        Assert.Contains("+2,00", html);
+        Assert.Contains("+20,0", html);
+        Assert.DoesNotContain("Vergelijking met de vastgelegde", html);
+        Assert.DoesNotContain("Verzamel eerst meerdere weken", html);
+    }
+
+    [Fact]
+    public async Task Price_chart_marks_negative_and_cheapest_prices_and_localizes_controls()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var current = new PriceInterval(
+            now.AddHours(-1),
+            now.AddHours(1),
+            0.125m,
+            "EUR",
+            PricingBasis.Wholesale,
+            MeasurementAvailability.Available,
+            "synthetic",
+            now,
+            now);
+        var cheapest = new PriceInterval(
+            now.AddHours(1),
+            now.AddHours(2),
+            -0.125m,
+            "EUR",
+            PricingBasis.Wholesale,
+            MeasurementAvailability.Available,
+            "synthetic",
+            now,
+            now);
+        var other = new PriceInterval(
+            now.AddHours(2),
+            now.AddHours(3),
+            0.15m,
+            "EUR",
+            PricingBasis.Wholesale,
+            MeasurementAvailability.Available,
+            "synthetic",
+            now,
+            now);
+        var prices = new PriceAreaData([current, cheapest, other], now.AddHours(24), now.AddHours(3));
+
+        var html = await RenderAsync<PriceChart>(new Dictionary<string, object?>
+        {
+            [nameof(PriceChart.Data)] = prices,
+            [nameof(PriceChart.Availability)] = AreaAvailability.Available,
+            [nameof(PriceChart.NowUtc)] = now,
+            [nameof(PriceChart.DisplayTimeZone)] = TimeZoneInfo.Utc,
+            [nameof(PriceChart.Locale)] = "nl-NL"
+        });
+
+        Assert.Contains("Groothandelsprijs (indicatie)", html);
+        Assert.Contains("Komende 24 uur", html);
+        Assert.Contains("--price-bar-color: #58a6ff", html);
+        Assert.Matches("<button[^>]*aria-pressed=\"true\"[^>]*>\\s*Komende 24 uur", html);
+        Assert.Matches("<button[^>]*aria-pressed=\"false\"[^>]*>\\s*Vandaag", html);
+        Assert.Contains("role=\"button\"", html);
+        Assert.Contains("role=\"region\" tabindex=\"0\"", html);
+        Assert.Matches("y1=\"[0-9]+\\.[0-9]+\"", html);
+        Assert.DoesNotContain("price-legend", html);
+        Assert.DoesNotContain("price-scale-gradient", html);
+        Assert.Contains("Goedkoopste bekende prijs", html);
+        Assert.Contains("Prijzen ontbreken voor: 03-12-2026 13:00 - 04-12-2026 10:00", html);
+        Assert.Contains("<table class=\"interval-table\">", html);
+        Assert.Contains("<th scope=\"col\">Vanaf</th>", html);
+        Assert.Contains("<th scope=\"col\">Tot</th>", html);
+        Assert.Contains("<th scope=\"col\">Prijs</th>", html);
+        var visibleText = WebUtility.HtmlDecode(html);
+        Assert.Contains("Prijs (€/kWh)", visibleText);
+        Assert.Contains("€", visibleText);
+        Assert.Contains("0,125", visibleText);
+        Assert.Contains("-0,125", visibleText);
+    }
+
+    [Fact]
+    public async Task Price_chart_lists_each_missing_range_in_the_display_time_zone()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var intervals = new[]
+        {
+            Price(now.AddHours(1), now.AddHours(2), 0.1m),
+            new PriceInterval(
+                now.AddHours(2), now.AddHours(3), null, "EUR", PricingBasis.Wholesale,
+                MeasurementAvailability.Unavailable, "synthetic", now, now),
+            Price(now.AddHours(3), now.AddHours(24), 0.2m)
+        };
+        var html = await RenderAsync<PriceChart>(new Dictionary<string, object?>
+        {
+            [nameof(PriceChart.Data)] = new PriceAreaData(intervals, now.AddHours(24), now.AddHours(24)),
+            [nameof(PriceChart.Availability)] = AreaAvailability.Available,
+            [nameof(PriceChart.NowUtc)] = now,
+            [nameof(PriceChart.DisplayTimeZone)] = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"),
+            [nameof(PriceChart.Locale)] = "nl-NL"
+        });
+
+        Assert.Contains(
+            "Prijzen ontbreken voor: 03-12-2026 11:00 - 03-12-2026 12:00; 03-12-2026 13:00 - 03-12-2026 14:00",
+            html);
+        Assert.Contains("Goedkoopste bekende prijs", html);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Price_chart_only_reports_missing_ranges_when_coverage_is_incomplete(bool hasPrices)
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var intervals = hasPrices
+            ? new[]
+            {
+                Price(now.AddHours(1), now.AddHours(24), 0.2m),
+                Price(now.AddHours(-1), now.AddHours(2), 0.1m)
+            }
+            : Array.Empty<PriceInterval>();
+        var html = await RenderAsync<PriceChart>(new Dictionary<string, object?>
+        {
+            [nameof(PriceChart.Data)] = new PriceAreaData(intervals, now.AddHours(23), now.AddHours(24)),
+            [nameof(PriceChart.Availability)] = AreaAvailability.Available,
+            [nameof(PriceChart.NowUtc)] = now,
+            [nameof(PriceChart.DisplayTimeZone)] = TimeZoneInfo.Utc,
+            [nameof(PriceChart.Locale)] = "nl-NL"
+        });
+
+        if (hasPrices)
+        {
+            Assert.DoesNotContain("incomplete-notice", html);
+            Assert.Contains("Goedkoopste interval", html);
+        }
+        else
+        {
+            Assert.Contains("Prijzen ontbreken voor: 03-12-2026 10:00 - 04-12-2026 10:00", html);
+        }
+    }
+
+    [Fact]
+    public async Task Price_chart_disambiguates_missing_ranges_during_repeated_local_hours()
+    {
+        var now = new DateTimeOffset(2026, 10, 25, 0, 0, 0, TimeSpan.Zero);
+        var intervals = new[] { Price(now.AddHours(1), now.AddHours(24), 0.1m) };
+        var html = await RenderAsync<PriceChart>(new Dictionary<string, object?>
+        {
+            [nameof(PriceChart.Data)] = new PriceAreaData(intervals, now.AddHours(24), now.AddHours(24)),
+            [nameof(PriceChart.Availability)] = AreaAvailability.Available,
+            [nameof(PriceChart.NowUtc)] = now,
+            [nameof(PriceChart.DisplayTimeZone)] = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"),
+            [nameof(PriceChart.Locale)] = "nl-NL"
+        });
+
+        Assert.Contains(
+            "Prijzen ontbreken voor: 25-10-2026 02:00 +02:00 - 25-10-2026 02:00 +01:00",
+            WebUtility.HtmlDecode(html));
+    }
+
+    [Fact]
+    public async Task Price_chart_uses_continuous_absolute_colors_and_keeps_negative_prices_blue()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var values = new[] { -0.1m, 0.1m, 0.2m, 0.3m, 0.4m, 0.5m, 0.6m };
+        var intervals = values
+            .Select((value, index) => Price(now.AddHours(index), now.AddHours(index + 1), value))
+            .ToArray();
+        var html = await RenderAsync<PriceChart>(new Dictionary<string, object?>
+        {
+            [nameof(PriceChart.Data)] = new PriceAreaData(intervals, now.AddHours(24), now.AddHours(7)),
+            [nameof(PriceChart.Availability)] = AreaAvailability.Available,
+            [nameof(PriceChart.NowUtc)] = now,
+            [nameof(PriceChart.DisplayTimeZone)] = TimeZoneInfo.Utc,
+            [nameof(PriceChart.Locale)] = "nl-NL"
+        });
+
+        var colors = html.Split("--price-bar-color: ", StringSplitOptions.None)
+            .Skip(1)
+            .Select(fragment => fragment[..7])
+            .ToArray();
+
+        Assert.Equal(values.Length, colors.Length);
+        Assert.Equal(values.Length, colors.Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains("#58a6ff", colors);
+        Assert.Contains("#31c4b8", colors);
+        Assert.Contains("#efc84a", colors);
+        Assert.Contains("#f28c28", colors);
+    }
+
+    [Fact]
+    public async Task Current_price_card_uses_blue_for_negative_prices()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var intervals = new[]
+        {
+            Price(now.AddHours(-1), now.AddHours(1), -0.1m),
+            Price(now.AddHours(1), now.AddHours(2), 0.1m),
+            Price(now.AddHours(2), now.AddHours(3), 0.2m),
+            Price(now.AddHours(3), now.AddHours(4), 0.3m)
+        };
+        var html = await RenderAsync<CurrentPriceCard>(new Dictionary<string, object?>
+        {
+            [nameof(CurrentPriceCard.Data)] = new PriceAreaData(intervals, now.AddHours(24), now.AddHours(4)),
+            [nameof(CurrentPriceCard.Availability)] = AreaAvailability.Available,
+            [nameof(CurrentPriceCard.NowUtc)] = now,
+            [nameof(CurrentPriceCard.Locale)] = "nl-NL"
+        });
+
+        Assert.Contains("style=\"--price-color: #58a6ff\"", html);
+        Assert.DoesNotContain("reading-detail", html);
+        Assert.Contains("<span class=\"reading-unit\">/kWh</span>", html);
+        Assert.Contains("0,100", html);
+    }
+
+    [Fact]
+    public async Task Current_price_card_uses_a_continuous_price_color()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var intervals = new[]
+        {
+            Price(now.AddHours(-1), now.AddHours(1), 0.1m),
+            Price(now.AddHours(1), now.AddHours(2), 0.2m),
+            Price(now.AddHours(2), now.AddHours(3), 0.3m)
+        };
+        var html = await RenderAsync<CurrentPriceCard>(new Dictionary<string, object?>
+        {
+            [nameof(CurrentPriceCard.Data)] = new PriceAreaData(intervals, now.AddHours(24), now.AddHours(3)),
+            [nameof(CurrentPriceCard.Availability)] = AreaAvailability.Available,
+            [nameof(CurrentPriceCard.NowUtc)] = now,
+            [nameof(CurrentPriceCard.Locale)] = "nl-NL"
+        });
+
+        Assert.Contains("style=\"--price-color: #42c699\"", html);
+    }
+
+    [Theory]
+    [InlineData(AreaAvailability.Stale, MeasurementAvailability.Available)]
+    [InlineData(AreaAvailability.Available, MeasurementAvailability.Stale)]
+    public async Task Current_price_card_keeps_stale_warnings_without_a_price_caption(
+        AreaAvailability areaAvailability,
+        MeasurementAvailability intervalAvailability)
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var interval = new PriceInterval(
+            now.AddHours(-1),
+            now.AddHours(1),
+            0.1m,
+            "EUR",
+            PricingBasis.Wholesale,
+            intervalAvailability,
+            "synthetic",
+            now,
+            now);
+        var html = await RenderAsync<CurrentPriceCard>(new Dictionary<string, object?>
+        {
+            [nameof(CurrentPriceCard.Data)] = new PriceAreaData([interval], now.AddHours(24), now.AddHours(1)),
+            [nameof(CurrentPriceCard.Availability)] = areaAvailability,
+            [nameof(CurrentPriceCard.NowUtc)] = now,
+            [nameof(CurrentPriceCard.Locale)] = "nl-NL"
+        });
+
+        Assert.Contains("<p class=\"reading-detail\">Verouderd</p>", html);
+        Assert.DoesNotContain("current-price-band", html);
+        Assert.Contains("style=\"--price-color: #42c699\"", html);
+    }
+
+    [Fact]
+    public async Task Current_price_card_uses_the_configured_cutoff_for_purple()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var intervals = new[] { Price(now.AddHours(-1), now.AddHours(1), 1.25m) };
+        var data = new PriceAreaData(intervals, now.AddHours(24), now.AddHours(1));
+        var parameters = new Dictionary<string, object?>
+        {
+            [nameof(CurrentPriceCard.Data)] = data,
+            [nameof(CurrentPriceCard.Availability)] = AreaAvailability.Available,
+            [nameof(CurrentPriceCard.NowUtc)] = now,
+            [nameof(CurrentPriceCard.Locale)] = "nl-NL"
+        };
+
+        var defaultCutoffHtml = await RenderAsync<CurrentPriceCard>(parameters);
+        parameters[nameof(CurrentPriceCard.ExpensivePriceCutoff)] = 1.5m;
+        var customCutoffHtml = await RenderAsync<CurrentPriceCard>(parameters);
+
+        Assert.Contains("style=\"--price-color: #9055d6\"", defaultCutoffHtml);
+        Assert.Contains("style=\"--price-color: #b351b5\"", customCutoffHtml);
+    }
+
+    [Fact]
+    public async Task Price_chart_preserves_a_missing_interval_as_a_visible_gap()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var availableBeforeGap = Price(now.AddHours(1), now.AddHours(2), 0.1m);
+        var gap = new PriceInterval(
+            now.AddHours(2),
+            now.AddHours(3),
+            null,
+            "USD",
+            PricingBasis.Wholesale,
+            MeasurementAvailability.Unavailable,
+            "synthetic",
+            now,
+            now);
+        var availableAfterGap = Price(now.AddHours(3), now.AddHours(4), 0.2m);
+
+        var html = await RenderAsync<PriceChart>(new Dictionary<string, object?>
+        {
+            [nameof(PriceChart.Data)] = new PriceAreaData(
+                [availableBeforeGap, gap, availableAfterGap],
+                now.AddHours(24),
+                now.AddHours(24)),
+            [nameof(PriceChart.Availability)] = AreaAvailability.Available,
+            [nameof(PriceChart.NowUtc)] = now,
+            [nameof(PriceChart.DisplayTimeZone)] = TimeZoneInfo.Utc,
+            [nameof(PriceChart.Locale)] = "en-US"
+        });
+
+        Assert.Equal(2, html.Split("<rect ", StringSplitOptions.None).Length - 1);
+        Assert.Contains("Unavailable", html);
+    }
+
+    [Fact]
+    public async Task Price_chart_disambiguates_repeated_local_times_with_the_utc_offset()
+    {
+        var now = new DateTimeOffset(2026, 10, 25, 0, 0, 0, TimeSpan.Zero);
+        var repeatedHour = Price(now, now.AddHours(1), 0.1m);
+
+        var html = await RenderAsync<PriceChart>(new Dictionary<string, object?>
+        {
+            [nameof(PriceChart.Data)] = new PriceAreaData(
+                [repeatedHour],
+                now.AddHours(24),
+                now.AddHours(24)),
+            [nameof(PriceChart.Availability)] = AreaAvailability.Available,
+            [nameof(PriceChart.NowUtc)] = now,
+            [nameof(PriceChart.DisplayTimeZone)] = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"),
+            [nameof(PriceChart.Locale)] = "nl-NL"
+        });
+
+        var visibleText = WebUtility.HtmlDecode(html);
+        Assert.Contains("02:00 +02:00", visibleText);
+        Assert.Contains("02:00 +01:00", visibleText);
+    }
+
+    private static PriceInterval Price(DateTimeOffset start, DateTimeOffset end, decimal value) =>
+        new(
+            start,
+            end,
+            value,
+            "USD",
+            PricingBasis.Wholesale,
+            MeasurementAvailability.Available,
+            "synthetic",
+            start,
+            start);
+
+    private static Measurement Measurement(EnergyRole role, decimal value, MeasurementUnit unit, DateTimeOffset at) =>
+        new(role, value, unit, MeasurementAvailability.Available, "Synthetic", at, at);
+
+    private static async Task<string> RenderAsync<TComponent>(Dictionary<string, object?> parameters)
+        where TComponent : IComponent
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        using var serviceProvider = services.BuildServiceProvider();
+        var loggerFactory = serviceProvider.GetRequiredService<ILoggerFactory>();
+        await using var renderer = new HtmlRenderer(serviceProvider, loggerFactory);
+
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var output = await renderer.RenderComponentAsync<TComponent>(
+                ParameterView.FromDictionary(parameters));
+            return output.ToHtmlString();
+        });
+    }
+}

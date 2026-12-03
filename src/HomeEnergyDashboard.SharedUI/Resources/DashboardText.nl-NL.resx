@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="DashboardTitle" xml:space="preserve"><value>Energiemonitor</value></data>
+  <data name="BrandTitle" xml:space="preserve"><value>Thuis</value></data>
+  <data name="DashboardIntro" xml:space="preserve"><value>Actuele metingen en gepubliceerde elektriciteitsprijzen</value></data>
+  <data name="SolarProduction" xml:space="preserve"><value>Zonneproductie</value></data>
+  <data name="SolarForecast" xml:space="preserve"><value>Zonneverwachting</value></data>
+  <data name="Tomorrow" xml:space="preserve"><value>Morgen</value></data>
+  <data name="SolarRemainingToday" xml:space="preserve"><value>Vandaag resterend</value></data>
+  <data name="SolarHourlyChart" xml:space="preserve"><value>Zonne-energie per uur</value></data>
+  <data name="SolarNoHourlyData" xml:space="preserve"><value>Geen uurgegevens beschikbaar voor deze dag</value></data>
+  <data name="SolarChartKey" xml:space="preserve"><value>Legenda zonne-energie</value></data>
+  <data name="SolarLatestForecast" xml:space="preserve"><value>Laatste verwachting</value></data>
+  <data name="SolarFixedForecast" xml:space="preserve"><value>Vaste dagvooruitverwachting</value></data>
+  <data name="SolarActual" xml:space="preserve"><value>Werkelijk</value></data>
+  <data name="SolarDifference" xml:space="preserve"><value>Verschil</value></data>
+  <data name="SolarClouds" xml:space="preserve"><value>Bewolking</value></data>
+  <data name="SolarWeatherUnavailable" xml:space="preserve"><value>Geen weergegevens voor dit uur</value></data>
+  <data name="SolarAccuracy" xml:space="preserve"><value>Verwachting vergelijken met werkelijk</value></data>
+  <data name="SolarMeanAbsoluteError" xml:space="preserve"><value>Gemiddelde absolute dagafwijking</value></data>
+  <data name="SolarBias" xml:space="preserve"><value>Gemiddeld meer/minder opwek dan verwacht</value></data>
+  <data name="SolarDate" xml:space="preserve"><value>Datum</value></data>
+  <data name="SolarCaptured" xml:space="preserve"><value>Vastgelegd op</value></data>
+  <data name="SolarForecastIssue" xml:space="preserve"><value>Een deel van de zonvoorspelling is niet beschikbaar.</value></data>
+  <data name="SolarWeatherIssue" xml:space="preserve"><value>De weersverwachting is niet beschikbaar. Zongegevens blijven zichtbaar.</value></data>
+  <data name="SolarActualIssue" xml:space="preserve"><value>Werkelijke uurproductie is niet beschikbaar.</value></data>
+  <data name="SolarBaselineIssue" xml:space="preserve"><value>Het archief met vaste voorspellingen is nog niet beschikbaar.</value></data>
+  <data name="WeatherSunny" xml:space="preserve"><value>Zonnig</value></data>
+  <data name="WeatherClearNight" xml:space="preserve"><value>Heldere nacht</value></data>
+  <data name="WeatherPartlyCloudy" xml:space="preserve"><value>Halfbewolkt</value></data>
+  <data name="WeatherCloudy" xml:space="preserve"><value>Bewolkt</value></data>
+  <data name="WeatherRainy" xml:space="preserve"><value>Regen</value></data>
+  <data name="WeatherSnowy" xml:space="preserve"><value>Sneeuw</value></data>
+  <data name="WeatherFog" xml:space="preserve"><value>Mist</value></data>
+  <data name="WeatherStorm" xml:space="preserve"><value>Onweer</value></data>
+  <data name="WeatherWindy" xml:space="preserve"><value>Winderig</value></data>
+  <data name="WeatherHail" xml:space="preserve"><value>Hagel</value></data>
+  <data name="NetPower" xml:space="preserve"><value>Netvermogen</value></data>
+  <data name="GridImport" xml:space="preserve"><value>Netafname</value></data>
+  <data name="GridExport" xml:space="preserve"><value>Teruglevering</value></data>
+  <data name="VehicleCharging" xml:space="preserve"><value>Voertuig laden</value></data>
+  <data name="VehicleBattery" xml:space="preserve"><value>Voertuigaccu</value></data>
+  <data name="Vehicle" xml:space="preserve"><value>Voertuig</value></data>
+  <data name="ElectricityFlow" xml:space="preserve"><value>Elektriciteitsstroom</value></data>
+  <data name="PowerFlowStatus" xml:space="preserve"><value>Stroomrichting</value></data>
+  <data name="FlowGrid" xml:space="preserve"><value>Net</value></data>
+  <data name="FlowHome" xml:space="preserve"><value>Woning</value></data>
+  <data name="FlowSolar" xml:space="preserve"><value>Zon</value></data>
+  <data name="FlowDrawingFromGrid" xml:space="preserve"><value>Stroomafname van het net</value></data>
+  <data name="FlowLocalSupply" xml:space="preserve"><value>Lokale zonne-energie</value></data>
+  <data name="FlowExportingToGrid" xml:space="preserve"><value>Teruglevering aan het net</value></data>
+  <data name="FlowNoGridFlow" xml:space="preserve"><value>Geen uitwisseling met het net</value></data>
+  <data name="FlowUnavailable" xml:space="preserve"><value>Stroomrichting niet beschikbaar</value></data>
+  <data name="FlowLoading" xml:space="preserve"><value>Stroomrichting laden</value></data>
+  <data name="FlowStale" xml:space="preserve"><value>De stroommeting kan verouderd zijn</value></data>
+  <data name="ElectricityPrices" xml:space="preserve"><value>Elektriciteitsprijzen</value></data>
+  <data name="PriceAxisTitle" xml:space="preserve"><value>Prijs ({0}/kWh)</value></data>
+  <data name="SelectedPrice" xml:space="preserve"><value>Geselecteerd interval</value></data>
+  <data name="Currency" xml:space="preserve"><value>gemengde valuta</value></data>
+  <data name="CurrentPrice" xml:space="preserve"><value>Huidige prijs</value></data>
+  <data name="NextPrice" xml:space="preserve"><value>Eerstvolgende gepubliceerde prijs</value></data>
+  <data name="CurrentDay" xml:space="preserve"><value>Vandaag</value></data>
+  <data name="Rolling24Hours" xml:space="preserve"><value>Komende 24 uur</value></data>
+  <data name="Cheapest" xml:space="preserve"><value>Goedkoopste interval</value></data>
+  <data name="CheapestKnown" xml:space="preserve"><value>Goedkoopste bekende prijs</value></data>
+  <data name="NoPriceData" xml:space="preserve"><value>Er zijn geen gepubliceerde prijzen beschikbaar</value></data>
+  <data name="UnpublishedRemainder" xml:space="preserve"><value>Prijzen voor de rest van deze periode zijn nog niet gepubliceerd</value></data>
+  <data name="MissingPriceRanges" xml:space="preserve"><value>Prijzen ontbreken voor: {0}</value></data>
+  <data name="Unavailable" xml:space="preserve"><value>Niet beschikbaar</value></data>
+  <data name="Stale" xml:space="preserve"><value>Verouderd</value></data>
+  <data name="Updated" xml:space="preserve"><value>Bijgewerkt {0}</value></data>
+  <data name="JustNow" xml:space="preserve"><value>zojuist</value></data>
+  <data name="Forecast" xml:space="preserve"><value>Verwachting</value></data>
+  <data name="PricingApplicableRetail" xml:space="preserve"><value>Toepasselijke retailprijs</value></data>
+  <data name="PricingWholesale" xml:space="preserve"><value>Groothandelsprijs (indicatie)</value></data>
+  <data name="PricingMarketPreview" xml:space="preserve"><value>Marktprijs (indicatie)</value></data>
+  <data name="PricingUnknown" xml:space="preserve"><value>Prijsbasis niet geverifieerd</value></data>
+  <data name="UnitWatt" xml:space="preserve"><value>W</value></data>
+  <data name="UnitKilowatt" xml:space="preserve"><value>kW</value></data>
+  <data name="UnitWattHour" xml:space="preserve"><value>Wh</value></data>
+  <data name="UnitKilowattHour" xml:space="preserve"><value>kWh</value></data>
+  <data name="UnitPercent" xml:space="preserve"><value>%</value></data>
+  <data name="UnitState" xml:space="preserve"><value></value></data>
+  <data name="ConfigurationIssue" xml:space="preserve"><value>Enkele weergave-instellingen zijn ongeldig. Er wordt een veilige terugvaloptie gebruikt.</value></data>
+  <data name="IntervalData" xml:space="preserve"><value>Details prijsintervallen</value></data>
+  <data name="IntervalStart" xml:space="preserve"><value>Vanaf</value></data>
+  <data name="IntervalEnd" xml:space="preserve"><value>Tot</value></data>
+  <data name="IntervalPrice" xml:space="preserve"><value>Prijs</value></data>
+  <data name="LocalTime" xml:space="preserve"><value>Lokale tijd</value></data>
+  <data name="Loading" xml:space="preserve"><value>Laden</value></data>
+  <data name="Available" xml:space="preserve"><value>Beschikbaar</value></data>
+  <data name="ReadingStatus" xml:space="preserve"><value>Status van metingen</value></data>
+  <data name="AgeDays" xml:space="preserve"><value>{0} dagen geleden</value></data>
+  <data name="AgeHours" xml:space="preserve"><value>{0} uur geleden</value></data>
+  <data name="AgeMinutes" xml:space="preserve"><value>{0} minuten geleden</value></data>
+</root>

@@ -1,0 +1,25 @@
+<article class="forecast-card">
+    <p class="reading-value">@Forecast.Value.ToString(Forecast.Unit == MeasurementUnit.Watt ? "N0" : "N2", CultureInfo.GetCultureInfo(Locale)) <span class="reading-unit">@DashboardText.Get(UnitKey(Forecast.Unit), Locale)</span></p>
+    <p class="reading-detail">@FormatTime(Forecast.PeriodStartUtc) - @FormatTime(Forecast.PeriodEndUtc)</p>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public Forecast Forecast { get; set; } = default!;
+    [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+
+    private string UnitKey(MeasurementUnit unit) => unit switch
+    {
+        MeasurementUnit.Watt => "UnitWatt",
+        MeasurementUnit.Kilowatt => "UnitKilowatt",
+        MeasurementUnit.WattHour => "UnitWattHour",
+        MeasurementUnit.KilowattHour => "UnitKilowattHour",
+        MeasurementUnit.Percent => "UnitPercent",
+        MeasurementUnit.State => "UnitState",
+        _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown measurement unit.")
+    };
+
+    private string FormatTime(DateTimeOffset utc) =>
+        TimeZoneInfo.ConvertTime(utc, DisplayTimeZone)
+            .ToString("t", CultureInfo.GetCultureInfo(Locale));
+}

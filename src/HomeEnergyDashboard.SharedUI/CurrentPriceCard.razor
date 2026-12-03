@@ -1,0 +1,63 @@
+@using HomeEnergyDashboard.Core.Contracts
+
+<article class="reading-card current-price-card" style="@CurrentPriceStyle">
+    <h3>@DashboardText.Get("CurrentPrice", Locale)</h3>
+    @if (Availability == AreaAvailability.Loading && Data is null)
+    {
+        <p class="reading-value unavailable">@DashboardText.Get("Loading", Locale)</p>
+    }
+    else if (Availability == AreaAvailability.Unavailable ||
+             CurrentInterval is not { } interval ||
+             interval.ValuePerKilowattHour is not { } price ||
+             CurrentColor is null)
+    {
+        <p class="reading-value unavailable">@DashboardText.Get("Unavailable", Locale)</p>
+    }
+    else
+    {
+        <p class="reading-value">@PriceFormatting.FormatCurrencyAmount(
+            price,
+            interval.Currency,
+            Locale,
+            3)<span class="reading-unit">/kWh</span></p>
+        @if (IsStale(interval))
+        {
+            <p class="reading-detail">@DashboardText.Get("Stale", Locale)</p>
+        }
+    }
+</article>
+
+@code {
+    [Parameter] public PriceAreaData? Data { get; set; }
+    [Parameter] public AreaAvailability Availability { get; set; } = AreaAvailability.Loading;
+    [Parameter] public DateTimeOffset NowUtc { get; set; }
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+    [Parameter] public decimal ExpensivePriceCutoff { get; set; } = PriceColorScale.DefaultExpensiveCutoff;
+
+    private PriceInterval? CurrentInterval => Data?.Intervals
+        .Where(PriceFormatting.IsAvailable)
+        .Where(interval => interval.StartUtc <= NowUtc && interval.EndUtc > NowUtc)
+        .OrderBy(interval => interval.StartUtc)
+        .FirstOrDefault();
+
+    private string? CurrentColor
+    {
+        get
+        {
+            if (CurrentInterval?.ValuePerKilowattHour is not { } value)
+            {
+                return null;
+            }
+
+            return PriceColorScale.ColorForPrice(value, ExpensivePriceCutoff);
+        }
+    }
+
+    private string CurrentPriceStyle => CurrentColor is { } color
+        ? $"--price-color: {color}"
+        : string.Empty;
+
+    private bool IsStale(PriceInterval interval) =>
+        Availability == AreaAvailability.Stale ||
+        interval.Availability == MeasurementAvailability.Stale;
+}

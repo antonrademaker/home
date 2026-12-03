@@ -1,0 +1,174 @@
+<main class="dashboard" lang="@Locale">
+    <header class="dashboard-header">
+        <p class="eyebrow">@DashboardText.Get("BrandTitle", Locale)</p>
+        <h1>@DashboardText.Get("DashboardTitle", Locale)</h1>
+        <p class="dashboard-intro">@DashboardText.Get("DashboardIntro", Locale)</p>
+    </header>
+
+    @if (DisplaySettingsInvalid)
+    {
+        <p class="configuration-notice" role="alert">@DashboardText.Get("ConfigurationIssue", Locale)</p>
+    }
+
+    <section class="overview-grid" aria-label="@DashboardText.Get("DashboardTitle", Locale)">
+        <ReadingCard Title="@DashboardText.Get("SolarProduction", Locale)"
+                     Measurement="Snapshot.Solar.Data?.ProductionPower"
+                     AreaAvailability="Snapshot.Solar.Availability"
+                     RetrievedAtUtc="Snapshot.Solar.RetrievedAtUtc"
+                     NowUtc="NowUtc"
+                     Locale="@Locale" />
+        <ReadingCard Title="@DashboardText.Get("NetPower", Locale)"
+                     DisplayValue="NetGridPower"
+                     AreaAvailability="Snapshot.Grid.Availability"
+                     RetrievedAtUtc="Snapshot.Grid.RetrievedAtUtc"
+                     NowUtc="NowUtc"
+                     Locale="@Locale" />
+        <CurrentPriceCard Data="Snapshot.Prices.Data"
+                          Availability="Snapshot.Prices.Availability"
+                          NowUtc="NowUtc"
+                          ExpensivePriceCutoff="PriceColorCutoff"
+                          Locale="@Locale" />
+        <PowerFlowIndicator GridData="Snapshot.Grid.Data"
+                            GridAvailability="Snapshot.Grid.Availability"
+                            SolarProduction="Snapshot.Solar.Data?.ProductionPower"
+                            SolarAvailability="Snapshot.Solar.Availability"
+                            Locale="@Locale" />
+    </section>
+
+    <SolarForecastPanel Data="Snapshot.Solar.Data"
+                        Availability="Snapshot.Solar.Availability"
+                        NowUtc="NowUtc"
+                        DisplayTimeZone="DisplayTimeZone"
+                        Locale="@Locale" />
+
+    <PriceChart Data="Snapshot.Prices.Data"
+                Availability="Snapshot.Prices.Availability"
+                RetrievedAtUtc="Snapshot.Prices.RetrievedAtUtc"
+                NowUtc="NowUtc"
+                DisplayTimeZone="DisplayTimeZone"
+                ExpensivePriceCutoff="PriceColorCutoff"
+                Locale="@Locale" />
+
+    <section class="vehicle-section" aria-labelledby="vehicle-heading">
+        <div class="section-heading">
+            <div>
+                <h2 id="vehicle-heading">@DashboardText.Get("Vehicle", Locale)</h2>
+            </div>
+        </div>
+        <div class="vehicle-grid">
+            <ReadingCard Title="@DashboardText.Get("VehicleCharging", Locale)"
+                         Measurement="Snapshot.Vehicle.Data?.ChargingPower"
+                         AreaAvailability="Snapshot.Vehicle.Availability"
+                         RetrievedAtUtc="Snapshot.Vehicle.RetrievedAtUtc"
+                         NowUtc="NowUtc"
+                         Locale="@Locale" />
+            <ReadingCard Title="@DashboardText.Get("VehicleBattery", Locale)"
+                         Measurement="Snapshot.Vehicle.Data?.BatteryPercentage"
+                         AreaAvailability="Snapshot.Vehicle.Availability"
+                         RetrievedAtUtc="Snapshot.Vehicle.RetrievedAtUtc"
+                         NowUtc="NowUtc"
+                         Locale="@Locale" />
+        </div>
+    </section>
+
+    <section class="area-status" aria-labelledby="area-status-heading">
+        <h2 id="area-status-heading">@DashboardText.Get("ReadingStatus", Locale)</h2>
+        <ul>
+            <li><span>@DashboardText.Get("ElectricityPrices", Locale)</span><strong class="@AvailabilityClass(Snapshot.Prices.Availability)">@AvailabilityLabel(Snapshot.Prices.Availability)</strong></li>
+            <li><span>@DashboardText.Get("SolarProduction", Locale)</span><strong class="@AvailabilityClass(Snapshot.Solar.Availability)">@AvailabilityLabel(Snapshot.Solar.Availability)</strong></li>
+            <li><span>@DashboardText.Get("NetPower", Locale)</span><strong class="@AvailabilityClass(Snapshot.Grid.Availability)">@AvailabilityLabel(Snapshot.Grid.Availability)</strong></li>
+            <li><span>@DashboardText.Get("VehicleCharging", Locale)</span><strong class="@AvailabilityClass(Snapshot.Vehicle.Availability)">@AvailabilityLabel(Snapshot.Vehicle.Availability)</strong></li>
+        </ul>
+    </section>
+    @if (Snapshot.Solar.Data?.WeatherAttribution is { } attribution && !string.IsNullOrWhiteSpace(attribution))
+    {
+        <footer class="reading-detail dashboard-attribution">@attribution</footer>
+    }
+</main>
+
+@code {
+    [Parameter, EditorRequired] public DashboardSnapshot Snapshot { get; set; } = default!;
+    [Parameter] public DateTimeOffset NowUtc { get; set; }
+    [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+    [Parameter] public decimal PriceColorCutoff { get; set; } = PriceColorScale.DefaultExpensiveCutoff;
+    [Parameter] public bool DisplaySettingsInvalid { get; set; }
+
+    private ReadingDisplayValue? NetGridPower
+    {
+        get
+        {
+            if (Snapshot.Grid.Data is not { } grid ||
+                !TryGetWatts(grid.ImportPower, out var importWatts) ||
+                !TryGetWatts(grid.ExportPower, out var exportWatts) ||
+                importWatts < 0 ||
+                exportWatts < 0 ||
+                importWatts > 0 && exportWatts > 0)
+            {
+                return null;
+            }
+
+            var availability = grid.ImportPower.Availability == MeasurementAvailability.Stale ||
+                               grid.ExportPower.Availability == MeasurementAvailability.Stale
+                ? MeasurementAvailability.Stale
+                : MeasurementAvailability.Available;
+            return new ReadingDisplayValue(
+                importWatts - exportWatts,
+                MeasurementUnit.Watt,
+                availability,
+                ShowSign: true,
+                RetrievedAtUtc: OldestTimestamp(
+                    grid.ImportPower.RetrievedAtUtc,
+                    grid.ExportPower.RetrievedAtUtc));
+        }
+    }
+
+    private static DateTimeOffset? OldestTimestamp(DateTimeOffset? left, DateTimeOffset? right)
+    {
+        if (left is null)
+        {
+            return right;
+        }
+
+        if (right is null)
+        {
+            return left;
+        }
+
+        return left.Value <= right.Value ? left : right;
+    }
+
+    private static bool TryGetWatts(Measurement measurement, out decimal watts)
+    {
+        watts = 0;
+        if (measurement.Availability == MeasurementAvailability.Unavailable ||
+            measurement.Value is not { } value)
+        {
+            return false;
+        }
+
+        switch (measurement.Unit)
+        {
+            case MeasurementUnit.Watt:
+                watts = value;
+                return true;
+            case MeasurementUnit.Kilowatt:
+                watts = value * 1000m;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private string AvailabilityLabel(AreaAvailability availability) => availability switch
+    {
+        AreaAvailability.Loading => DashboardText.Get("Loading", Locale),
+        AreaAvailability.Available => DashboardText.Get("Available", Locale),
+        AreaAvailability.Stale => DashboardText.Get("Stale", Locale),
+        AreaAvailability.Unavailable => DashboardText.Get("Unavailable", Locale),
+        _ => throw new ArgumentOutOfRangeException(nameof(availability), availability, "Unknown area availability.")
+    };
+
+    private static string AvailabilityClass(AreaAvailability availability) =>
+        $"status-{availability.ToString().ToLowerInvariant()}";
+}

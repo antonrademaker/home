@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\HomeEnergyDashboard.Core\HomeEnergyDashboard.Core.csproj" />
+    <ProjectReference Include="..\HomeEnergyDashboard.Infrastructure\HomeEnergyDashboard.Infrastructure.csproj" />
+    <ProjectReference Include="..\HomeEnergyDashboard.SharedUI\HomeEnergyDashboard.SharedUI.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>b561adc7-29e8-4edd-a6e9-5c8d8d504db8</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

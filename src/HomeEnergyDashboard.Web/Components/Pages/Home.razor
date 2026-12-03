@@ -1,0 +1,120 @@
+﻿@page "/"
+@implements IAsyncDisposable
+@using HomeEnergyDashboard.Infrastructure.Configuration
+@inject IDashboardQuery DashboardQuery
+@inject IConfiguration Configuration
+@inject TimeProvider Clock
+
+<PageTitle>@DashboardText.Get("DashboardTitle", _locale)</PageTitle>
+
+<DashboardView Snapshot="_snapshot"
+               NowUtc="_nowUtc"
+               DisplayTimeZone="_displayTimeZone"
+               PriceColorCutoff="_priceColorCutoff"
+               Locale="@_locale"
+               DisplaySettingsInvalid="_displaySettingsInvalid" />
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private DashboardSnapshot _snapshot = default!;
+    private DateTimeOffset _nowUtc;
+    private TimeZoneInfo _displayTimeZone = TimeZoneInfo.Utc;
+    private string _locale = "nl-NL";
+    private decimal _priceColorCutoff = PresentationRuntimeOptions.DefaultExpensivePriceCutoff;
+    private bool _displaySettingsInvalid;
+    private Task? _refreshTask;
+
+    protected override void OnInitialized()
+    {
+        Refresh();
+        _refreshTask = RefreshPeriodicallyAsync(_stop.Token);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _stop.Cancel();
+        if (_refreshTask is not null)
+        {
+            try
+            {
+                await _refreshTask;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        _stop.Dispose();
+    }
+
+    private void Refresh()
+    {
+        _snapshot = DashboardQuery.GetSnapshot();
+        _nowUtc = Clock.GetUtcNow();
+        _displaySettingsInvalid = false;
+
+        var configuredLocale = Configuration["Energy:Presentation:Locale"];
+        try
+        {
+            _locale = string.IsNullOrWhiteSpace(configuredLocale)
+                ? "nl-NL"
+                : CultureInfo.GetCultureInfo(configuredLocale).Name;
+        }
+        catch (CultureNotFoundException)
+        {
+            _locale = "nl-NL";
+            _displaySettingsInvalid = true;
+        }
+
+        var configuredTimeZone = Configuration["Energy:Presentation:TimeZone"];
+        try
+        {
+            _displayTimeZone = string.IsNullOrWhiteSpace(configuredTimeZone)
+                ? TimeZoneInfo.Utc
+                : TimeZoneInfo.FindSystemTimeZoneById(configuredTimeZone);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            _displayTimeZone = TimeZoneInfo.Utc;
+            _displaySettingsInvalid = true;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            _displayTimeZone = TimeZoneInfo.Utc;
+            _displaySettingsInvalid = true;
+        }
+
+        var configuredPriceColorCutoff = Configuration["Energy:Presentation:ExpensivePriceCutoff"];
+        if (string.IsNullOrWhiteSpace(configuredPriceColorCutoff))
+        {
+            _priceColorCutoff = PresentationRuntimeOptions.DefaultExpensivePriceCutoff;
+        }
+        else if (decimal.TryParse(
+                     configuredPriceColorCutoff,
+                     NumberStyles.Number,
+                     CultureInfo.InvariantCulture,
+                     out var priceColorCutoff) &&
+                 priceColorCutoff > 1m)
+        {
+            _priceColorCutoff = priceColorCutoff;
+        }
+        else
+        {
+            _priceColorCutoff = PresentationRuntimeOptions.DefaultExpensivePriceCutoff;
+            _displaySettingsInvalid = true;
+        }
+    }
+
+    private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5), Clock);
+        while (await timer.WaitForNextTickAsync(cancellationToken))
+        {
+            await InvokeAsync(() =>
+            {
+                Refresh();
+                StateHasChanged();
+            });
+        }
+    }
+}

@@ -1,0 +1,51 @@
+# Spec Delta
+
+## Purpose
+
+Defines automated validation and versioned public image publication with traceable immutable digests. A release must pass application checks and the image privacy gate before it becomes available.
+
+## ADDED Requirements
+
+### Requirement: Pull-request validation SHALL use synthetic, isolated builds
+Pull-request validation SHALL build and test the application without household credentials or home-network access and SHALL fail when required build or test checks fail.
+
+#### Scenario: Pull request validation runs
+- **WHEN** a pull request triggers CI
+- **THEN** CI builds and tests using synthetic configuration without household secrets or home-network connectivity
+
+#### Scenario: Required validation fails
+- **WHEN** a required build or test check fails
+- **THEN** CI reports failure and does not publish a release image
+
+### Requirement: Release publication SHALL require successful validation and privacy inspection
+The release workflow SHALL publish to the public container registry only after required tests and the image privacy gate have passed for the exact candidate digest.
+
+#### Scenario: Candidate image passes all gates
+- **WHEN** the image build, required tests, and privacy gate pass for the candidate
+- **THEN** the workflow may publish that inspected image to the configured public registry
+
+#### Scenario: Candidate image has not passed the privacy gate
+- **WHEN** the image has not passed the privacy gate for its exact digest
+- **THEN** the workflow does not publish or promote it
+
+### Requirement: Releases SHALL use versioned tags and an immutable deployment reference
+Each release SHALL publish versioned release and source-revision tags and identify the inspected image by its immutable digest; deployment guidance SHALL NOT rely on a mutable `latest` tag.
+
+#### Scenario: Versioned release is published
+- **WHEN** a release is created after all required gates pass
+- **THEN** the registry contains the versioned release tag and source-revision tag for the inspected image digest
+
+#### Scenario: Release image is selected for deployment
+- **WHEN** deployment instructions reference a published image
+- **THEN** they identify the immutable digest rather than relying on a mutable tag
+
+### Requirement: Release permissions and notices SHALL be scoped and preserved
+Release automation SHALL use only the repository permissions needed for validation and registry publication, and published source/releases SHALL retain the required project license notices.
+
+#### Scenario: CI runs without publishing
+- **WHEN** pull-request validation runs
+- **THEN** it does not receive registry publication permissions
+
+#### Scenario: Public release is produced
+- **WHEN** a versioned release is published
+- **THEN** required license notices remain available with the released project

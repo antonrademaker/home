@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HomeEnergyDashboard.Core/HomeEnergyDashboard.Core.csproj" />
+    <Project Path="src/HomeEnergyDashboard.Infrastructure/HomeEnergyDashboard.Infrastructure.csproj" />
+    <Project Path="src/HomeEnergyDashboard.SharedUI/HomeEnergyDashboard.SharedUI.csproj" />
+    <Project Path="src/HomeEnergyDashboard.Web/HomeEnergyDashboard.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HomeEnergyDashboard.Tests/HomeEnergyDashboard.Tests.csproj" />
+  </Folder>
+</Solution>

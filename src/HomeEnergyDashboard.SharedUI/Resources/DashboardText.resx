@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="DashboardTitle" xml:space="preserve"><value>Home energy dashboard</value></data>
+  <data name="BrandTitle" xml:space="preserve"><value>Thuis</value></data>
+  <data name="DashboardIntro" xml:space="preserve"><value>Current readings and published electricity prices</value></data>
+  <data name="SolarProduction" xml:space="preserve"><value>Solar production</value></data>
+  <data name="SolarForecast" xml:space="preserve"><value>Solar forecast</value></data>
+  <data name="Tomorrow" xml:space="preserve"><value>Tomorrow</value></data>
+  <data name="SolarRemainingToday" xml:space="preserve"><value>Remaining today</value></data>
+  <data name="SolarHourlyChart" xml:space="preserve"><value>Solar energy per hour</value></data>
+  <data name="SolarNoHourlyData" xml:space="preserve"><value>No hourly data available for this day</value></data>
+  <data name="SolarChartKey" xml:space="preserve"><value>Solar energy legend</value></data>
+  <data name="SolarLatestForecast" xml:space="preserve"><value>Latest forecast</value></data>
+  <data name="SolarFixedForecast" xml:space="preserve"><value>Fixed day-ahead forecast</value></data>
+  <data name="SolarActual" xml:space="preserve"><value>Actual</value></data>
+  <data name="SolarDifference" xml:space="preserve"><value>Difference</value></data>
+  <data name="SolarClouds" xml:space="preserve"><value>Cloud coverage</value></data>
+  <data name="SolarWeatherUnavailable" xml:space="preserve"><value>No weather data for this hour</value></data>
+  <data name="SolarAccuracy" xml:space="preserve"><value>Compare forecast with actual production</value></data>
+  <data name="SolarMeanAbsoluteError" xml:space="preserve"><value>Mean absolute daily error</value></data>
+  <data name="SolarBias" xml:space="preserve"><value>Mean actual minus forecast</value></data>
+  <data name="SolarDate" xml:space="preserve"><value>Date</value></data>
+  <data name="SolarCaptured" xml:space="preserve"><value>Captured at</value></data>
+  <data name="SolarForecastIssue" xml:space="preserve"><value>Some solar forecast data is unavailable.</value></data>
+  <data name="SolarWeatherIssue" xml:space="preserve"><value>Weather forecast unavailable. Solar data remains visible.</value></data>
+  <data name="SolarActualIssue" xml:space="preserve"><value>Actual hourly production is unavailable.</value></data>
+  <data name="SolarBaselineIssue" xml:space="preserve"><value>The fixed forecast archive is not available yet.</value></data>
+  <data name="WeatherSunny" xml:space="preserve"><value>Sunny</value></data>
+  <data name="WeatherClearNight" xml:space="preserve"><value>Clear night</value></data>
+  <data name="WeatherPartlyCloudy" xml:space="preserve"><value>Partly cloudy</value></data>
+  <data name="WeatherCloudy" xml:space="preserve"><value>Cloudy</value></data>
+  <data name="WeatherRainy" xml:space="preserve"><value>Rain</value></data>
+  <data name="WeatherSnowy" xml:space="preserve"><value>Snow</value></data>
+  <data name="WeatherFog" xml:space="preserve"><value>Fog</value></data>
+  <data name="WeatherStorm" xml:space="preserve"><value>Thunderstorms</value></data>
+  <data name="WeatherWindy" xml:space="preserve"><value>Windy</value></data>
+  <data name="WeatherHail" xml:space="preserve"><value>Hail</value></data>
+  <data name="NetPower" xml:space="preserve"><value>Net grid power</value></data>
+  <data name="GridImport" xml:space="preserve"><value>Grid import</value></data>
+  <data name="GridExport" xml:space="preserve"><value>Grid export</value></data>
+  <data name="VehicleCharging" xml:space="preserve"><value>Vehicle charging</value></data>
+  <data name="VehicleBattery" xml:space="preserve"><value>Vehicle battery</value></data>
+  <data name="Vehicle" xml:space="preserve"><value>Vehicle</value></data>
+  <data name="ElectricityFlow" xml:space="preserve"><value>Electricity flow</value></data>
+  <data name="PowerFlowStatus" xml:space="preserve"><value>Flow direction</value></data>
+  <data name="FlowGrid" xml:space="preserve"><value>Grid</value></data>
+  <data name="FlowHome" xml:space="preserve"><value>Home</value></data>
+  <data name="FlowSolar" xml:space="preserve"><value>Solar</value></data>
+  <data name="FlowDrawingFromGrid" xml:space="preserve"><value>Drawing from grid</value></data>
+  <data name="FlowLocalSupply" xml:space="preserve"><value>Local solar supply</value></data>
+  <data name="FlowExportingToGrid" xml:space="preserve"><value>Exporting to grid</value></data>
+  <data name="FlowNoGridFlow" xml:space="preserve"><value>No grid exchange</value></data>
+  <data name="FlowUnavailable" xml:space="preserve"><value>Flow status unavailable</value></data>
+  <data name="FlowLoading" xml:space="preserve"><value>Loading power flow</value></data>
+  <data name="FlowStale" xml:space="preserve"><value>Power flow reading may be stale</value></data>
+  <data name="ElectricityPrices" xml:space="preserve"><value>Electricity prices</value></data>
+  <data name="PriceAxisTitle" xml:space="preserve"><value>Price ({0}/kWh)</value></data>
+  <data name="SelectedPrice" xml:space="preserve"><value>Selected interval</value></data>
+  <data name="Currency" xml:space="preserve"><value>mixed currency</value></data>
+  <data name="CurrentPrice" xml:space="preserve"><value>Current price</value></data>
+  <data name="NextPrice" xml:space="preserve"><value>Next published price</value></data>
+  <data name="CurrentDay" xml:space="preserve"><value>Today</value></data>
+  <data name="Rolling24Hours" xml:space="preserve"><value>Next 24 hours</value></data>
+  <data name="Cheapest" xml:space="preserve"><value>Cheapest interval</value></data>
+  <data name="CheapestKnown" xml:space="preserve"><value>Cheapest among known prices</value></data>
+  <data name="NoPriceData" xml:space="preserve"><value>No published prices are available</value></data>
+  <data name="UnpublishedRemainder" xml:space="preserve"><value>Prices for the rest of this period have not been published</value></data>
+  <data name="MissingPriceRanges" xml:space="preserve"><value>Prices are missing for: {0}</value></data>
+  <data name="Unavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="Stale" xml:space="preserve"><value>Stale</value></data>
+  <data name="Updated" xml:space="preserve"><value>Updated {0}</value></data>
+  <data name="JustNow" xml:space="preserve"><value>just now</value></data>
+  <data name="Forecast" xml:space="preserve"><value>Forecast</value></data>
+  <data name="PricingApplicableRetail" xml:space="preserve"><value>Applicable retail price</value></data>
+  <data name="PricingWholesale" xml:space="preserve"><value>Wholesale price preview</value></data>
+  <data name="PricingMarketPreview" xml:space="preserve"><value>Market price preview</value></data>
+  <data name="PricingUnknown" xml:space="preserve"><value>Price basis not verified</value></data>
+  <data name="UnitWatt" xml:space="preserve"><value>W</value></data>
+  <data name="UnitKilowatt" xml:space="preserve"><value>kW</value></data>
+  <data name="UnitWattHour" xml:space="preserve"><value>Wh</value></data>
+  <data name="UnitKilowattHour" xml:space="preserve"><value>kWh</value></data>
+  <data name="UnitPercent" xml:space="preserve"><value>%</value></data>
+  <data name="UnitState" xml:space="preserve"><value></value></data>
+  <data name="ConfigurationIssue" xml:space="preserve"><value>Some display settings are invalid. A safe fallback is in use.</value></data>
+  <data name="IntervalData" xml:space="preserve"><value>Price interval details</value></data>
+  <data name="IntervalStart" xml:space="preserve"><value>Start</value></data>
+  <data name="IntervalEnd" xml:space="preserve"><value>End</value></data>
+  <data name="IntervalPrice" xml:space="preserve"><value>Price</value></data>
+  <data name="LocalTime" xml:space="preserve"><value>Local time</value></data>
+  <data name="Loading" xml:space="preserve"><value>Loading</value></data>
+  <data name="Available" xml:space="preserve"><value>Available</value></data>
+  <data name="ReadingStatus" xml:space="preserve"><value>Reading status</value></data>
+  <data name="AgeDays" xml:space="preserve"><value>{0} days ago</value></data>
+  <data name="AgeHours" xml:space="preserve"><value>{0} hours ago</value></data>
+  <data name="AgeMinutes" xml:space="preserve"><value>{0} minutes ago</value></data>
+</root>

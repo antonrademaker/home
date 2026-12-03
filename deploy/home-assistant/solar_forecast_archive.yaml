@@ -1,0 +1,54 @@
+# Include this list through template: !include_dir_merge_list templates.
+# Replace the entry ID and local capture time in private deployment configuration.
+- triggers:
+    - trigger: time
+      at: "18:00:00"
+  actions:
+    - variables:
+        target_date: "{{ (now().date() + timedelta(days=1)).isoformat() }}"
+        target_start: "{{ as_timestamp(today_at() + timedelta(days=1)) }}"
+        target_end: "{{ as_timestamp(today_at() + timedelta(days=2)) }}"
+    - action: forecast_solar.get_forecast
+      data:
+        config_entry: YOUR_CONFIG_ENTRY_ID
+        start: "{{ target_start | as_datetime }}"
+        end: "{{ target_end | as_datetime }}"
+        resolution: hourly
+      response_variable: solar_forecast
+    - if:
+        - condition: template
+          value_template: "{{ solar_forecast.wh_period | count == 0 }}"
+      then:
+        - stop: "No day-ahead solar forecast available; no snapshot recorded."
+          error: true
+  sensor:
+    - name: Dashboard solar forecast archive
+      unique_id: dashboard_solar_forecast_archive
+      default_entity_id: sensor.dashboard_solar_forecast_archive
+      icon: mdi:solar-power
+      state: "{{ now().isoformat() }}"
+      attributes:
+        snapshots: >-
+          {% set archive = this.attributes.get('snapshots', []) %}
+          {% set cutoff = (now().date() - timedelta(days=30)).isoformat() %}
+          {% set retained = archive | selectattr('date', 'ge', cutoff) | list %}
+          {% if retained | selectattr('date', 'eq', target_date) | list | count > 0 %}
+            {{ retained }}
+          {% else %}
+            {% set ns = namespace(wh=[]) %}
+            {% for index in range(((target_end | float - target_start | float) / 3600) | int) %}
+              {% set period = namespace(value=none) %}
+              {% for timestamp, value in solar_forecast.wh_period.items() %}
+                {% if as_timestamp(timestamp) == target_start | float + index * 3600 %}
+                  {% set period.value = value %}
+                {% endif %}
+              {% endfor %}
+              {% set ns.wh = ns.wh + [period.value] %}
+            {% endfor %}
+            {{ retained + [{
+              'date': target_date,
+              'captured_at': now().isoformat(),
+              'start_utc': (target_start | as_datetime).isoformat(),
+              'wh': ns.wh
+            }] }}
+          {% endif %}

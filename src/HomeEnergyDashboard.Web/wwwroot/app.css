@@ -1,0 +1,686 @@
+:root {
+    color-scheme: dark;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #e8f0ed;
+    background: #101a1c;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    --panel: #182527;
+    --panel-raised: #1d2d2f;
+    --border: #2b3d3f;
+    --muted: #9db0ac;
+    --accent: #76d6bc;
+    --highlight: #b6e783;
+    --warning: #f0bf79;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    background:
+        radial-gradient(ellipse at 82% 0%, rgb(47 113 99 / 18%), transparent 34rem),
+        #101a1c;
+}
+
+button {
+    font: inherit;
+}
+
+.dashboard {
+    width: min(1120px, 100%);
+    margin: 0 auto;
+    padding: clamp(1.25rem, 4vw, 3.5rem) clamp(1rem, 4vw, 2.5rem) 4rem;
+}
+
+.dashboard-header {
+    margin-bottom: 2rem;
+}
+
+.eyebrow {
+    margin: 0 0 .55rem;
+    color: var(--accent);
+    font-size: .73rem;
+    font-weight: 750;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+}
+
+h1,
+h2,
+h3,
+p {
+    margin-top: 0;
+}
+
+h1 {
+    margin-bottom: .45rem;
+    font-size: clamp(2rem, 5vw, 3.25rem);
+    letter-spacing: -.045em;
+    line-height: 1.08;
+}
+
+h2 {
+    margin-bottom: 0;
+    font-size: clamp(1.25rem, 3vw, 1.7rem);
+    letter-spacing: -.025em;
+}
+
+h3 {
+    margin-bottom: 1.2rem;
+    color: #c4d2ce;
+    font-size: .92rem;
+    font-weight: 600;
+}
+
+.dashboard-intro,
+.reading-detail,
+.empty-state {
+    color: var(--muted);
+}
+
+.dashboard-intro {
+    margin-bottom: 0;
+    font-size: 1.05rem;
+}
+
+.overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: .85rem;
+    margin: 0 0 2.5rem;
+}
+
+.reading-card,
+.forecast-card,
+.power-flow-card,
+.price-panel,
+.area-status,
+.forecast-section {
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: linear-gradient(145deg, rgb(29 45 47 / 95%), rgb(24 37 39 / 98%));
+    box-shadow: 0 16px 38px rgb(0 0 0 / 12%);
+}
+
+.reading-card {
+    min-height: 150px;
+    padding: 1.2rem;
+}
+
+.power-flow-card {
+    --flow-color: var(--muted);
+    display: flex;
+    min-height: 150px;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: 1.2rem;
+}
+
+.power-flow-card h2 {
+    font-size: 1rem;
+}
+
+.flow-drawingfromgrid {
+    --flow-color: #ef8175;
+}
+
+.flow-localsupply,
+.flow-exportingtogrid {
+    --flow-color: var(--accent);
+}
+
+.flow-nogridflow,
+.power-flow-card.is-stale {
+    --flow-color: var(--warning);
+}
+
+.flow-diagram {
+    display: grid;
+    grid-template-columns: auto minmax(2.5rem, 1fr) auto;
+    align-items: center;
+    gap: .5rem;
+}
+
+.flow-node {
+    color: #d3dfdb;
+    font-size: .75rem;
+    white-space: nowrap;
+}
+
+.flow-arrow {
+    width: 100%;
+    height: 1.5rem;
+    overflow: visible;
+    color: var(--flow-color);
+}
+
+.flow-arrow line,
+.flow-arrow path {
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 4;
+}
+
+.flow-light {
+    grid-column: 2;
+    justify-self: center;
+    width: .75rem;
+    height: .75rem;
+    margin-top: -.25rem;
+    border-radius: 50%;
+    background: var(--flow-color);
+    box-shadow: 0 0 .65rem color-mix(in srgb, var(--flow-color), transparent 35%);
+}
+
+.flow-status {
+    margin: 0;
+    color: var(--flow-color);
+    font-size: .88rem;
+    font-weight: 700;
+}
+
+.flow-freshness {
+    margin: -.5rem 0 0;
+    color: var(--warning);
+    font-size: .75rem;
+}
+
+.vehicle-section {
+    margin-top: 1.2rem;
+}
+
+.vehicle-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: .85rem;
+}
+
+.reading-value {
+    margin-bottom: .35rem;
+    color: #f5faf7;
+    font-size: clamp(1.8rem, 4vw, 2.3rem);
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+    letter-spacing: -.045em;
+    line-height: 1.1;
+}
+
+.reading-value.unavailable {
+    color: var(--muted);
+    font-size: 1.25rem;
+    letter-spacing: 0;
+}
+
+.reading-unit {
+    color: var(--accent);
+    font-size: .58em;
+    font-weight: 550;
+    letter-spacing: 0;
+}
+
+.reading-detail {
+    margin-bottom: 0;
+    font-size: .8rem;
+}
+
+.current-price-card {
+    --price-color: var(--muted);
+    border-color: color-mix(in srgb, var(--price-color) 42%, var(--border));
+}
+
+.current-price-card .reading-value {
+    color: var(--price-color);
+}
+
+.current-price-card .reading-value:not(.unavailable) {
+    white-space: nowrap;
+}
+
+.current-price-card .reading-unit {
+    color: inherit;
+}
+
+.solar-summary {
+    margin-bottom: 1rem;
+}
+
+.dashboard-attribution {
+    margin-top: 1.5rem;
+    font-size: .75rem;
+}
+
+.solar-date,
+.solar-note {
+    margin-top: .8rem;
+}
+
+.solar-chart-scroll {
+    overflow-x: auto;
+}
+
+.solar-plot {
+    min-width: 900px;
+}
+
+.solar-chart {
+    display: block;
+    width: 100%;
+}
+
+.solar-hit {
+    fill: transparent;
+}
+
+.solar-hour {
+    cursor: pointer;
+}
+
+.solar-hour:focus-visible .solar-hit,
+.solar-hour[aria-pressed="true"] .solar-hit {
+    stroke: var(--accent);
+    stroke-width: 1;
+}
+
+.solar-forecast-bar,
+.solar-forecast-swatch {
+    fill: #efc84a;
+    background: #efc84a;
+}
+
+.solar-actual-bar,
+.solar-actual-swatch {
+    fill: #53c77a;
+    background: #53c77a;
+}
+
+.solar-baseline-mark {
+    stroke: #91baff;
+    stroke-width: 3;
+    stroke-dasharray: 3 2;
+}
+
+.solar-baseline-swatch {
+    background: #91baff;
+}
+
+.solar-weather {
+    display: grid;
+    grid-template-columns: repeat(var(--solar-hours), minmax(0, 1fr));
+    margin: 0 1.7778% .75rem 8.4444%;
+}
+
+.solar-weather-hour {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: .15rem;
+    color: var(--muted);
+    font-size: .7rem;
+}
+
+.solar-weather-hour [role="img"] {
+    font-size: 1.1rem;
+}
+
+.solar-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem 1rem;
+    margin-top: .5rem;
+    color: var(--muted);
+    font-size: .75rem;
+}
+
+.solar-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+}
+
+.solar-key i {
+    width: .75rem;
+    height: .6rem;
+    border-radius: 2px;
+}
+
+.solar-history {
+    margin-top: 1.2rem;
+}
+
+.solar-history summary {
+    margin-bottom: .75rem;
+}
+
+.forecast-section,
+.price-panel,
+.area-status {
+    margin-top: 1.2rem;
+    padding: clamp(1rem, 3vw, 1.6rem);
+}
+
+.section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.2rem;
+}
+
+.forecast-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: .75rem;
+}
+
+.forecast-card {
+    padding: 1rem;
+    background: rgb(16 26 28 / 45%);
+    box-shadow: none;
+}
+
+.forecast-card h3 {
+    margin-bottom: .75rem;
+    font-size: .78rem;
+}
+
+.forecast-card .reading-value {
+    font-size: 1.45rem;
+}
+
+.forecast-card .reading-detail {
+    font-size: .75rem;
+}
+
+.period-selector {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: .25rem;
+    padding: .25rem;
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+    background: #111d1f;
+}
+
+.period-selector button {
+    padding: .55rem .75rem;
+    border: 0;
+    border-radius: .5rem;
+    color: var(--muted);
+    background: transparent;
+    cursor: pointer;
+    font-size: .8rem;
+}
+
+.period-selector button[aria-pressed="true"] {
+    color: #10211d;
+    background: var(--accent);
+    font-weight: 700;
+}
+
+.period-selector button:focus-visible {
+    outline: 2px solid var(--highlight);
+    outline-offset: 2px;
+}
+
+.price-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .7rem;
+    margin-bottom: .8rem;
+}
+
+.price-summary-item {
+    display: grid;
+    gap: .45rem;
+    padding: .8rem .9rem;
+    border: 1px solid var(--border);
+    border-radius: .7rem;
+    background: rgb(16 26 28 / 48%);
+}
+
+.price-summary-item span {
+    color: var(--muted);
+    font-size: .76rem;
+}
+
+.price-summary-item strong {
+    font-size: clamp(.9rem, 2vw, 1.1rem);
+    font-variant-numeric: tabular-nums;
+}
+
+.incomplete-notice,
+.stale-notice,
+.configuration-notice {
+    padding: .7rem .85rem;
+    border: 1px solid rgb(240 191 121 / 38%);
+    border-radius: .65rem;
+    color: #f4d6aa;
+    background: rgb(111 76 31 / 18%);
+    font-size: .88rem;
+}
+
+.stale-notice {
+    color: #f3d9b8;
+}
+
+.configuration-notice {
+    margin-bottom: 1rem;
+}
+
+.price-chart-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+}
+
+.price-chart-scroll:focus-visible {
+    outline: 2px solid var(--highlight);
+    outline-offset: 3px;
+}
+
+.price-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+.chart-axis,
+.chart-y-axis {
+    stroke: #536566;
+    stroke-width: 1;
+}
+
+.chart-grid {
+    stroke: #33484a;
+    stroke-dasharray: 2 5;
+    stroke-width: 1;
+}
+
+.chart-zero {
+    stroke: #829592;
+    stroke-dasharray: 4 4;
+    stroke-width: 1.5;
+}
+
+.price-bar {
+    fill: var(--price-bar-color);
+    opacity: .88;
+    cursor: pointer;
+}
+
+.price-bar.is-selected,
+.price-bar:focus-visible {
+    stroke: #f5faf7;
+    stroke-width: 2;
+    opacity: 1;
+}
+
+.chart-axis-title,
+.chart-y-label,
+.chart-time {
+    fill: #a7b9b4;
+    font-size: 12px;
+}
+
+.chart-axis-title {
+    font-weight: 650;
+}
+
+.selected-price {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .7rem;
+    margin: .65rem 0 0;
+    padding: .65rem .8rem;
+    border: 1px solid var(--border);
+    border-radius: .65rem;
+    color: #e8f0ed;
+    background: rgb(16 26 28 / 48%);
+    font-size: .85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.selected-price strong {
+    color: var(--accent);
+}
+
+.interval-details {
+    margin-top: .2rem;
+    color: var(--muted);
+    font-size: .85rem;
+}
+
+.interval-details summary {
+    width: fit-content;
+    cursor: pointer;
+}
+
+.interval-table-scroll {
+    max-width: 100%;
+    margin-top: .75rem;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+}
+
+.interval-table-scroll:focus-visible {
+    outline: 2px solid var(--highlight);
+    outline-offset: 3px;
+}
+
+.interval-table {
+    width: 100%;
+    min-width: 430px;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+}
+
+.interval-table th,
+.interval-table td {
+    padding: .55rem .65rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.interval-table th {
+    color: #c4d2ce;
+    font-size: .74rem;
+    font-weight: 650;
+}
+
+.interval-table td:last-child {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.area-status h2 {
+    margin-bottom: 1rem;
+    font-size: 1rem;
+}
+
+.area-status ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: .6rem 1.2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.area-status li {
+    display: flex;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .65rem 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: .86rem;
+}
+
+.area-status strong {
+    color: #e8f0ed;
+    font-weight: 600;
+}
+
+.area-status .status-stale {
+    color: var(--warning);
+}
+
+.area-status .status-unavailable {
+    color: #f0a08e;
+}
+
+.area-status .status-loading {
+    color: var(--muted);
+}
+
+.empty-state {
+    margin-bottom: 0;
+    padding: 1rem 0;
+}
+
+@media (max-width: 620px) {
+    .section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .period-selector {
+        width: 100%;
+    }
+
+    .period-selector button {
+        flex: 1;
+    }
+
+    .price-summary {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 760px) {
+    .price-chart {
+        min-width: 900px;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .reading-card,
+    .forecast-card {
+        transition: border-color 160ms ease, transform 160ms ease;
+    }
+
+    .reading-card:hover,
+    .forecast-card:hover {
+        transform: translateY(-2px);
+        border-color: #45605f;
+    }
+}

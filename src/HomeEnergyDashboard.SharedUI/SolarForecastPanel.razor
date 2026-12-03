@@ -1,0 +1,266 @@
+<section class="forecast-section" aria-labelledby="forecast-heading">
+    <div class="section-heading">
+        <h2 id="forecast-heading">@Text("SolarForecast")</h2>
+        <div class="period-selector" role="group" aria-label="@Text("SolarForecast")">
+            <button type="button" aria-pressed="@(!_tomorrow ? "true" : "false")" @onclick="() => SetDay(false)">@Text("CurrentDay")</button>
+            <button type="button" aria-pressed="@(_tomorrow ? "true" : "false")" @onclick="() => SetDay(true)">@Text("Tomorrow")</button>
+        </div>
+    </div>
+    @if (Data is null)
+    {
+        <p class="empty-state" role="status">@Text(Availability == AreaAvailability.Loading ? "Loading" : "Unavailable")</p>
+    }
+    else
+    {
+        <div class="overview-grid solar-summary">
+            <article class="reading-card">
+                <h3>@Text("SolarRemainingToday")</h3>
+                <p class="reading-value">@Energy(Data.RemainingTodayKilowattHours) <span class="reading-unit">kWh</span></p>
+            </article>
+            <article class="reading-card">
+                <h3>@Text("Tomorrow")</h3>
+                <p class="reading-value">@Energy(Data.TomorrowKilowattHours) <span class="reading-unit">kWh</span></p>
+            </article>
+        </div>
+        @foreach (var issue in Data.Issues)
+        {
+            <p class="incomplete-notice" role="status">@Text(issue)</p>
+        }
+        @if (Availability == AreaAvailability.Stale)
+        {
+            <p class="stale-notice" role="status">@Text("Stale")</p>
+        }
+
+        var day = SelectedDate;
+        var start = SolarComparisonBuilder.LocalMidnight(day, DisplayTimeZone);
+        var end = SolarComparisonBuilder.LocalMidnight(day.AddDays(1), DisplayTimeZone);
+        var hours = CreateHours(start, end);
+        var maximum = Math.Max(0.1m, hours.Max(hour => Math.Max(
+            hour.Forecast ?? 0m, Math.Max(hour.Actual ?? 0m, hour.Baseline ?? 0m)))) * 1.1m;
+        var selected = hours.FirstOrDefault(hour => hour.StartUtc == _selectedHourUtc);
+
+        <p class="reading-detail solar-date">@day.ToString("D", Culture)</p>
+        @if (hours.All(hour => hour.Forecast is null && hour.Actual is null && hour.Baseline is null))
+        {
+            <p class="empty-state" role="status">@Text("SolarNoHourlyData")</p>
+        }
+        else
+        {
+            <div class="solar-chart-scroll" role="region" tabindex="0" aria-label="@Text("SolarHourlyChart")">
+                <div class="solar-plot">
+                    <svg class="solar-chart" viewBox="0 0 900 300" role="group" aria-label="@Text("SolarHourlyChart")">
+                        <text class="chart-axis-title" x="8" y="18">kWh</text>
+                        @for (var index = 0; index <= 4; index++)
+                        {
+                            var value = maximum * index / 4m;
+                            var y = Coordinate(Y(value, maximum));
+                            <line class="chart-grid" x1="76" x2="884" y1="@y" y2="@y" />
+                            <svg:text class="chart-y-label" x="68" y="@Coordinate(Y(value, maximum) + 4)" text-anchor="end">@value.ToString("N1", Culture)</svg:text>
+                        }
+                        @for (var index = 0; index < hours.Count; index++)
+                        {
+                            var hour = hours[index];
+                            var width = 808m / hours.Count;
+                            var x = 76m + index * width;
+                            <g class="solar-hour" role="button" tabindex="0"
+                               aria-label="@HourDescription(hour)"
+                               aria-pressed="@(_selectedHourUtc == hour.StartUtc ? "true" : "false")"
+                               @onclick="() => _selectedHourUtc = hour.StartUtc"
+                               @onfocus="() => _selectedHourUtc = hour.StartUtc"
+                               @onkeydown="args => SelectHour(args, hour.StartUtc)">
+                                <title>@HourDescription(hour)</title>
+                                <rect class="solar-hit" x="@Coordinate(x)" y="32" width="@Coordinate(width)" height="214" />
+                                @if (hour.Forecast is { } forecast)
+                                {
+                                    <rect class="solar-forecast-bar" x="@Coordinate(x + 2)" y="@Coordinate(Y(forecast, maximum))"
+                                          width="@Coordinate(Math.Max(1, width / 2m - 3))" height="@Coordinate(Math.Max(1, 246m - Y(forecast, maximum)))" rx="2" />
+                                }
+                                @if (hour.Actual is { } actual)
+                                {
+                                    <rect class="solar-actual-bar" x="@Coordinate(x + width / 2m)" y="@Coordinate(Y(actual, maximum))"
+                                          width="@Coordinate(Math.Max(1, width / 2m - 3))" height="@Coordinate(Math.Max(1, 246m - Y(actual, maximum)))" rx="2" />
+                                }
+                                @if (hour.Baseline is { } baseline)
+                                {
+                                    <line class="solar-baseline-mark" x1="@Coordinate(x + 1)" x2="@Coordinate(x + width - 1)"
+                                          y1="@Coordinate(Y(baseline, maximum))" y2="@Coordinate(Y(baseline, maximum))" />
+                                }
+                            </g>
+                            @if (index % 3 == 0)
+                            {
+                                <svg:text class="chart-time" x="@Coordinate(x + width / 2)" y="275" text-anchor="middle">@Time(hour.StartUtc)</svg:text>
+                            }
+                        }
+                        <line class="chart-axis" x1="76" x2="884" y1="246" y2="246" />
+                    </svg>
+                    <div class="solar-weather" style="--solar-hours: @hours.Count">
+                        @foreach (var hour in hours)
+                        {
+                            <div class="solar-weather-hour" title="@WeatherDescription(hour)">
+                                @if (hour.Weather is { } weather)
+                                {
+                                    <span role="img" aria-label="@WeatherCondition(weather.Condition)">@WeatherIcon(weather.Condition)</span>
+                                    <span>@(weather.TemperatureCelsius is { } temperature ? $"{temperature.ToString("N0", Culture)}°" : "-")</span>
+                                }
+                                else
+                                {
+                                    <span aria-label="@Text("Unavailable")">-</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="solar-key" aria-label="@Text("SolarChartKey")">
+                <span><i class="solar-forecast-swatch" aria-hidden="true"></i>@Text("SolarLatestForecast")</span>
+                <span><i class="solar-actual-swatch" aria-hidden="true"></i>@Text("SolarActual")</span>
+                <span><i class="solar-baseline-swatch" aria-hidden="true"></i>@Text("SolarFixedForecast")</span>
+            </div>
+            @if (selected is not null)
+            {
+                <p class="selected-price" role="status" aria-live="polite">@HourDescription(selected) · @WeatherDescription(selected)</p>
+            }
+        }
+        var comparisons = SolarComparisonBuilder.Build(Data, NowUtc, DisplayTimeZone);
+        @if (comparisons.Count > 0)
+        {
+            var complete = comparisons.Where(item => item.ErrorKilowattHours is not null).ToArray();
+            <details class="interval-details solar-history">
+                <summary>@Text("SolarAccuracy")</summary>
+                @if (complete.Length > 0)
+                {
+                    <p class="reading-detail solar-note">
+                        @Text("SolarMeanAbsoluteError"): @Energy(complete.Average(item => Math.Abs(item.ErrorKilowattHours!.Value))) kWh ·
+                        @Text("SolarBias"): @SignedEnergy(complete.Average(item => item.ErrorKilowattHours!.Value)) kWh
+                    </p>
+                }
+                <div class="interval-table-scroll" role="region" tabindex="0" aria-label="@Text("SolarAccuracy")">
+                    <table class="interval-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">@Text("SolarDate")</th>
+                                <th scope="col">@Text("SolarFixedForecast") (kWh)</th>
+                                <th scope="col">@Text("SolarActual") (kWh)</th>
+                                <th scope="col">@Text("SolarDifference") (kWh)</th>
+                                <th scope="col">@Text("SolarDifference") (%)</th>
+                                <th scope="col">@Text("SolarCaptured")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var comparison in comparisons)
+                            {
+                                <tr>
+                                    <td>@comparison.Date.ToString("d", Culture)</td>
+                                    <td>@Energy(comparison.ForecastKilowattHours)</td>
+                                    <td>@Energy(comparison.ActualKilowattHours)</td>
+                                    <td>@SignedEnergy(comparison.ErrorKilowattHours)</td>
+                                    <td>@(comparison.ErrorPercent?.ToString("+0.0;-0.0;0.0", Culture) ?? "-")</td>
+                                    <td>@DateTimeText(comparison.CapturedAtUtc)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public SolarAreaData? Data { get; set; }
+    [Parameter] public AreaAvailability Availability { get; set; }
+    [Parameter] public DateTimeOffset NowUtc { get; set; }
+    [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+
+    private bool _tomorrow;
+    private DateTimeOffset? _selectedHourUtc;
+    private CultureInfo Culture => CultureInfo.GetCultureInfo(Locale);
+    private DateOnly SelectedDate =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(NowUtc, DisplayTimeZone).DateTime).AddDays(_tomorrow ? 1 : 0);
+
+    private List<SolarChartHour> CreateHours(DateTimeOffset start, DateTimeOffset end)
+    {
+        var hours = new List<SolarChartHour>();
+        var baseline = Data?.Baselines.FirstOrDefault(item => item.TargetDate == SelectedDate);
+        for (var hour = start; hour < end; hour = hour.AddHours(1))
+        {
+            var actual = Data?.ActualEnergy.FirstOrDefault(item => item.StartUtc == hour && item.EndUtc == hour.AddHours(1));
+            hours.Add(new SolarChartHour(
+                hour,
+                Data?.Forecasts.FirstOrDefault(item => item.PeriodStartUtc == hour &&
+                    item.PeriodEndUtc == hour.AddHours(1))?.Value,
+                hour.AddHours(1) <= NowUtc ? actual?.KilowattHours : null,
+                baseline?.Hours.FirstOrDefault(item => item.PeriodStartUtc == hour)?.Value,
+                Data?.Weather.FirstOrDefault(item => item.StartUtc == hour)));
+        }
+
+        return hours;
+    }
+
+    private void SetDay(bool tomorrow)
+    {
+        _tomorrow = tomorrow;
+        _selectedHourUtc = null;
+    }
+
+    private void SelectHour(KeyboardEventArgs args, DateTimeOffset hour)
+    {
+        if (args.Key is "Enter" or " ")
+        {
+            _selectedHourUtc = hour;
+        }
+    }
+
+    private string Text(string key) => DashboardText.Get(key, Locale);
+    private string Energy(decimal? value) => value?.ToString("N2", Culture) ?? Text("Unavailable");
+    private string SignedEnergy(decimal? value) => value?.ToString("+0.00;-0.00;0.00", Culture) ?? Text("Unavailable");
+    private static string Coordinate(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    private static decimal Y(decimal value, decimal maximum) => 246m - value / maximum * 214m;
+
+    private string Time(DateTimeOffset utc)
+    {
+        var local = TimeZoneInfo.ConvertTime(utc, DisplayTimeZone);
+        var formatted = local.ToString("t", Culture);
+        return DisplayTimeZone.IsAmbiguousTime(local.DateTime) ? $"{formatted} {local:zzz}" : formatted;
+    }
+
+    private string DateTimeText(DateTimeOffset utc) =>
+        $"{TimeZoneInfo.ConvertTime(utc, DisplayTimeZone).ToString("d", Culture)} {Time(utc)}";
+
+    private string HourDescription(SolarChartHour hour) =>
+        $"{Time(hour.StartUtc)} - {Time(hour.StartUtc.AddHours(1))}: " +
+        $"{Text("SolarLatestForecast")} {Energy(hour.Forecast)} kWh; " +
+        $"{Text("SolarActual")} {Energy(hour.Actual)} kWh; " +
+        $"{Text("SolarFixedForecast")} {Energy(hour.Baseline)} kWh" +
+        (hour.Forecast is { } forecast && hour.Actual is { } actual
+            ? $"; {Text("SolarDifference")} {SignedEnergy(actual - forecast)} kWh" : string.Empty);
+
+    private string WeatherDescription(SolarChartHour hour) =>
+        hour.Weather is { } weather
+            ? $"{Time(hour.StartUtc)}: {WeatherCondition(weather.Condition)}; " +
+              $"{weather.TemperatureCelsius?.ToString("N1", Culture) ?? Text("Unavailable")} °C; " +
+              $"{Text("SolarClouds")} {weather.CloudCoveragePercent?.ToString("N0", Culture) ?? Text("Unavailable")}%"
+            : $"{Time(hour.StartUtc)}: {Text("SolarWeatherUnavailable")}";
+
+    private string WeatherCondition(string? condition) => Text(condition switch
+    {
+        "sunny" => "WeatherSunny", "clear-night" => "WeatherClearNight",
+        "partlycloudy" => "WeatherPartlyCloudy", "cloudy" => "WeatherCloudy",
+        "rainy" or "pouring" => "WeatherRainy", "snowy" or "snowy-rainy" => "WeatherSnowy",
+        "fog" => "WeatherFog", "lightning" or "lightning-rainy" => "WeatherStorm",
+        "windy" or "windy-variant" => "WeatherWindy", "hail" => "WeatherHail",
+        _ => "Unavailable"
+    });
+
+    private static string WeatherIcon(string? condition) => condition switch
+    {
+        "sunny" => "☀", "clear-night" => "☾", "partlycloudy" => "⛅",
+        "cloudy" or "fog" => "☁", "rainy" or "pouring" => "☂",
+        "snowy" or "snowy-rainy" or "hail" => "❄", "lightning" or "lightning-rainy" => "ϟ",
+        "windy" or "windy-variant" => "≈", _ => "-"
+    };
+
+    private sealed record SolarChartHour(
+        DateTimeOffset StartUtc, decimal? Forecast, decimal? Actual, decimal? Baseline, SolarWeatherHour? Weather);
+}

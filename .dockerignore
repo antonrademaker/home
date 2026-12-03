@@ -1,0 +1,5 @@
+# Deny all build-context files until application inputs have been reviewed.
+# When scaffolding, add explicit ! exceptions for required source/project files.
+# Keep .private, docs, AGENTS.md, .git, private settings and local artifacts excluded.
+# No Dockerfile/application exists yet; the build allowlist is a BUILD-02 task.
+**

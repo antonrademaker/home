@@ -1,0 +1,105 @@
+<article class="reading-card">
+    <h3>@Title</h3>
+    @{
+        var reading = EffectiveReading;
+    }
+    @if (AreaAvailability == AreaAvailability.Loading &&
+         reading is null)
+    {
+        <p class="reading-value unavailable">@DashboardText.Get("Loading", Locale)</p>
+    }
+    else if (AreaAvailability == AreaAvailability.Unavailable ||
+         reading is null)
+    {
+        <p class="reading-value unavailable">@DashboardText.Get("Unavailable", Locale)</p>
+    }
+    else
+    {
+        var (formattedValue, unit) = FormatValue(reading);
+        var isStale = AreaAvailability == AreaAvailability.Stale ||
+                      reading.Availability == MeasurementAvailability.Stale;
+        <p class="reading-value">@formattedValue <span class="reading-unit">@unit</span></p>
+        @if (isStale)
+        {
+            <p class="reading-detail">
+                @DashboardText.Get("Stale", Locale)
+                <span> · @string.Format(CultureInfo.GetCultureInfo(Locale), DashboardText.Get("Updated", Locale), FormatAge())</span>
+            </p>
+        }
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public Measurement? Measurement { get; set; }
+    [Parameter] public ReadingDisplayValue? DisplayValue { get; set; }
+    [Parameter] public AreaAvailability AreaAvailability { get; set; } = AreaAvailability.Loading;
+    [Parameter] public DateTimeOffset? RetrievedAtUtc { get; set; }
+    [Parameter] public DateTimeOffset NowUtc { get; set; }
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+
+    private ReadingDisplayValue? EffectiveReading
+    {
+        get
+        {
+            if (DisplayValue is not null)
+            {
+                return DisplayValue.Availability == MeasurementAvailability.Unavailable
+                    ? null
+                    : DisplayValue;
+            }
+
+            return Measurement is { Value: { } value, Availability: not MeasurementAvailability.Unavailable } measurement
+                ? new ReadingDisplayValue(
+                    value,
+                    measurement.Unit,
+                    measurement.Availability,
+                    RetrievedAtUtc: measurement.RetrievedAtUtc)
+                : null;
+        }
+    }
+
+    private (string Value, string Unit) FormatValue(ReadingDisplayValue reading)
+    {
+        var culture = CultureInfo.GetCultureInfo(Locale);
+        var (format, unitKey) = reading.Unit switch
+        {
+            MeasurementUnit.Watt => ("N0", "UnitWatt"),
+            MeasurementUnit.Kilowatt => ("N2", "UnitKilowatt"),
+            MeasurementUnit.WattHour => ("N0", "UnitWattHour"),
+            MeasurementUnit.KilowattHour => ("N2", "UnitKilowattHour"),
+            MeasurementUnit.Percent => ("N0", "UnitPercent"),
+            MeasurementUnit.State => ("N2", "UnitState"),
+            _ => throw new ArgumentOutOfRangeException(nameof(reading), reading.Unit, "Unknown measurement unit.")
+        };
+
+        var value = reading.Value.ToString(format, culture);
+        if (reading.ShowSign && reading.Value > 0)
+        {
+            value = $"+{value}";
+        }
+
+        return (value, DashboardText.Get(unitKey, Locale));
+    }
+
+    private string FormatAge()
+    {
+        var timestamp = RetrievedAtUtc ?? DisplayValue?.RetrievedAtUtc ?? Measurement?.RetrievedAtUtc;
+        if (timestamp is null || NowUtc <= timestamp.Value)
+        {
+            return DashboardText.Get("JustNow", Locale);
+        }
+
+        var age = NowUtc - timestamp.Value;
+        var (key, count) = age.TotalDays >= 1
+            ? ("AgeDays", (int)age.TotalDays)
+            : age.TotalHours >= 1
+                ? ("AgeHours", (int)age.TotalHours)
+                : age.TotalMinutes >= 1
+                    ? ("AgeMinutes", (int)age.TotalMinutes)
+                    : (string.Empty, 0);
+        return key.Length == 0
+            ? DashboardText.Get("JustNow", Locale)
+            : string.Format(CultureInfo.GetCultureInfo(Locale), DashboardText.Get(key, Locale), count);
+    }
+}
