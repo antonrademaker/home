@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101a1c">
+    <title>Dashboard disconnected</title>
+    <style>
+        :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101a1c; color: #e8f0ed; }
+        body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 1.5rem; box-sizing: border-box; }
+        main { width: min(100%, 30rem); padding: 2rem; box-sizing: border-box; background: #182527; border: 1px solid #2b3d3f; border-radius: 1rem; }
+        .eyebrow { color: #76d6bc; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+        p { line-height: 1.5; color: #c4d2ce; }
+        button { padding: .8rem 1.2rem; border: 0; border-radius: .5rem; background: #76d6bc; color: #101a1c; font: inherit; font-weight: 700; cursor: pointer; }
+        button:focus-visible { outline: 3px solid #b6e783; outline-offset: 3px; }
+    </style>
+</head>
+<body>
+    <main>
+        <p class="eyebrow">Home Energy Dashboard</p>
+        <h1 id="heading">Dashboard disconnected</h1>
+        <p id="message">The dashboard cannot be reached. Check your connection and try again. No live readings are available.</p>
+        <button id="retry" type="button">Try again</button>
+    </main>
+    <script>
+        if (navigator.language.toLowerCase().startsWith("nl")) {
+            document.documentElement.lang = "nl";
+            document.title = "Dashboard niet verbonden";
+            document.getElementById("heading").textContent = document.title;
+            document.getElementById("message").textContent = "Het dashboard is niet bereikbaar. Controleer je verbinding en probeer opnieuw. Er zijn geen actuele gegevens beschikbaar.";
+            document.getElementById("retry").textContent = "Opnieuw proberen";
+        }
+        document.getElementById("retry").addEventListener("click", () => location.reload());
+    </script>
+</body>
+</html>

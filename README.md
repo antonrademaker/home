@@ -11,10 +11,12 @@ A read-only ASP.NET Core and Blazor dashboard foundation. The default developmen
 From the repository root:
 
 ```powershell
+$env:Energy__Mode = 'Synthetic'
 dotnet run --project src/HomeEnergyDashboard.Web
+Remove-Item Env:Energy__Mode
 ```
 
-The app starts in synthetic mode with no credentials, entity IDs, or network access to a Home Assistant instance. The synthetic scenarios are `Normal`, `NegativePrices`, `Missing`, `Stale`, `Charging`, and `Outage`.
+The explicit mode prevents local configuration overrides from selecting Home Assistant while testing. Synthetic mode does not contact Home Assistant or require credentials or entity IDs. The synthetic scenarios are `Normal`, `NegativePrices`, `Missing`, `Stale`, `Charging`, and `Outage`.
 
 To select a scenario for one local process in PowerShell:
 
@@ -32,11 +34,40 @@ The home page shows current solar, net grid power, and vehicle readings, availab
 
 `Energy:Presentation:Locale` defaults to Dutch (`nl-NL`) and controls translated labels, number and currency formatting, and date/time presentation. `Energy:Presentation:TimeZone` controls chart and forecast times. Both are read from runtime configuration and can be changed without rebuilding when the configuration provider supports reload.
 
+### iOS Home Screen and offline access
+
+Open the dashboard in Safari on a supported iPhone or iPad, tap Share, and choose **Add to Home Screen**. Launch the new icon while the server is reachable and allow the page to finish loading to prepare offline resources in the installed app's own storage. A trusted HTTPS origin is required outside local development.
+
+After preparation, opening the installed app without a network or without access to the server shows a disconnected page. Tap **Try again** when the server is reachable. A lost connection in an open dashboard is also reported; displayed readings are no longer live. No dashboard readings are stored for offline use. The first visit cannot work offline, and browser storage eviction may require another online launch. An installed app does not make a private server accessible outside its network.
+
+For a rollback that removes offline support, while the origin is reachable open the browser developer console on the dashboard and run the following. It unregisters this app's worker and removes only its offline caches; it does not clear other origin storage.
+
+```javascript
+const scope = new URL(".", document.baseURI).href;
+const registration = await navigator.serviceWorker.getRegistration(scope);
+if (registration?.scope === scope &&
+    registration.active?.scriptURL === new URL("service-worker.js", scope).href) {
+    await registration.unregister();
+}
+const prefix = `home-energy-dashboard-offline:${encodeURIComponent(scope)}:`;
+for (const name of await caches.keys()) {
+    if (name.startsWith(prefix)) await caches.delete(name);
+}
+```
+
+Reload after the deployment has stopped registering the worker. If the deployment still registers it, it will be installed again.
+
 ## Test and build
 
 ```powershell
 dotnet test HomeEnergyDashboard.slnx
 dotnet build HomeEnergyDashboard.slnx --configuration Release
+```
+
+The focused service-worker and reconnect tests also run with Node.js:
+
+```powershell
+node --test tests\offline-service-worker.test.cjs tests\reconnect-modal.test.cjs
 ```
 
 ## Runtime configuration

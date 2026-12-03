@@ -1,31 +1,47 @@
-﻿<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
+﻿@inject IConfiguration Configuration
 
-<dialog id="components-reconnect-modal" data-nosnippet>
+<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
+
+<dialog id="components-reconnect-modal" lang="@Locale" aria-labelledby="reconnect-title" aria-describedby="reconnect-readings" data-nosnippet>
     <div class="components-reconnect-container">
+        <h2 id="reconnect-title">@DashboardText.Get("DisconnectedTitle", Locale)</h2>
+        <p id="reconnect-readings">@DashboardText.Get("DisconnectedReadings", Locale)</p>
         <div class="components-rejoining-animation" aria-hidden="true">
             <div></div>
             <div></div>
         </div>
-        <p class="components-reconnect-first-attempt-visible">
-            Rejoining the server...
-        </p>
-        <p class="components-reconnect-repeated-attempt-visible">
-            Rejoin failed... trying again in <span id="components-seconds-to-next-attempt"></span> seconds.
-        </p>
-        <p class="components-reconnect-failed-visible">
-            Failed to rejoin.<br />Please retry or reload the page.
-        </p>
-        <button id="components-reconnect-button" class="components-reconnect-failed-visible">
-            Retry
+        <div role="status" aria-live="polite">
+            <p class="components-reconnect-first-attempt-visible">@DashboardText.Get("Reconnecting", Locale)</p>
+            <p class="components-reconnect-repeated-attempt-visible">
+                @DashboardText.Get("ReconnectRetryIn", Locale) <span id="components-seconds-to-next-attempt"></span> @DashboardText.Get("ReconnectSeconds", Locale)
+            </p>
+            <p class="components-reconnect-failed-visible">@DashboardText.Get("ReconnectFailed", Locale)</p>
+            <p class="components-pause-visible">@DashboardText.Get("SessionPaused", Locale)</p>
+            <p class="components-resume-failed-visible">@DashboardText.Get("ResumeFailed", Locale)</p>
+        </div>
+        <button id="components-reconnect-button" class="components-reconnect-retry-visible" type="button">
+            @DashboardText.Get("ReconnectRetry", Locale)
         </button>
-        <p class="components-pause-visible">
-            The session has been paused by the server.
-        </p>
-        <p class="components-resume-failed-visible">
-            Failed to resume the session.<br />Please retry or reload the page.
-        </p>
-        <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible">
-            Resume
+        <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible" type="button">
+            @DashboardText.Get("Resume", Locale)
         </button>
     </div>
 </dialog>
+
+@code {
+    private string Locale
+    {
+        get
+        {
+            try
+            {
+                var configured = Configuration["Energy:Presentation:Locale"];
+                return string.IsNullOrWhiteSpace(configured) ? "nl-NL" : CultureInfo.GetCultureInfo(configured).Name;
+            }
+            catch (CultureNotFoundException)
+            {
+                return "nl-NL";
+            }
+        }
+    }
+}
