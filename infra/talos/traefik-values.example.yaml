@@ -1,0 +1,36 @@
+deployment:
+  replicas: 1
+ingressRoute:
+  dashboard:
+    enabled: false
+api:
+  dashboard: false
+service:
+  annotations:
+    metallb.io/address-pool: ingress
+    metallb.io/loadBalancerIPs: 192.0.2.11
+  spec:
+    type: LoadBalancer
+    externalTrafficPolicy: Local
+    allocateLoadBalancerNodePorts: false
+    ipFamilyPolicy: SingleStack
+    ipFamilies: [IPv4]
+    loadBalancerSourceRanges: [192.0.2.0/24]
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault

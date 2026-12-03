@@ -41,9 +41,9 @@ Acceptance: CI publishes a traceable, inspected image containing generic code an
 
 ## Kubernetes deployment
 
-- [ ] **K8S-04 — Document Talos bootstrap.** Supply sanitized examples for a single-node cluster, compatible version selection, workload scheduling on the control plane, network plugin, and health verification. Generated machine secrets and actual addresses stay private.
-- [ ] **K8S-05 — Document administration.** Use `talosctl` and `kubectl`; protect administrative credentials and restrict management endpoints to the intended network.
-- [ ] **K8S-06 — Establish ingress.** Select a maintained ingress controller and document explicit private-address exposure; do not assume a LoadBalancer Service automatically receives an address.
+- [x] **K8S-04 — Document Talos bootstrap.** Supply sanitized examples for a single-node cluster, compatible version selection, workload scheduling on the control plane, network plugin, and health verification. Generated machine secrets and actual addresses stay private. Evidence: `infra/talos/README.md`, strict synthetic Talos configuration validation, and verified single-node bootstrap.
+- [x] **K8S-05 — Document administration.** Use `talosctl` and `kubectl`; protect administrative credentials and restrict management endpoints to the intended network. Evidence: private credential ACLs, explicit contexts, unauthenticated API rejection, and IPv6 probe. See `infra/talos/README.md`.
+- [x] **K8S-06 — Establish ingress.** Select a maintained ingress controller and document explicit private-address exposure; do not assume a LoadBalancer Service automatically receives an address. Evidence: pinned MetalLB layer-2 and Traefik configuration under `infra/talos`, synthetic ingress response, and excluded-source probe.
 - [ ] **K8S-08 — Provide application manifests.** Namespace, ConfigMap schema/example, Secret references, Deployment, ClusterIP Service, and Ingress with placeholders. Include probes and appropriate container security settings.
 - [ ] **K8S-09 — Measure resource budgets.** Set requests/limits from application measurements while preserving node/control-plane capacity.
 - [ ] **K8S-10 — Document lifecycle exercises.** Deployment, inspection, pod recovery, rollout, rollback, and Talos diagnostics without SSH.
