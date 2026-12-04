@@ -92,16 +92,31 @@ def has_remote_download_location(package):
     return address.is_global
 
 
-def reject_remaining_private_values(value, *, context="SBOM"):
+def reject_remaining_private_values(value, *, context="SBOM", _debug_path=()):
     if isinstance(value, dict):
         for key, item in value.items():
-            reject_remaining_private_values(key, context=context)
-            reject_remaining_private_values(item, context=context)
+            reject_remaining_private_values(key, context=context, _debug_path=(*_debug_path, "<key>"))
+            safe_key = key if key in {
+                "_type", "subject", "predicateType", "predicate", "buildDefinition", "buildType",
+                "externalParameters", "internalParameters", "request", "configSource", "args",
+                "frontend", "locals", "name", "builderPlatform", "buildConfig", "llbDefinition",
+                "source", "infos", "filename", "data", "resolvedDependencies", "uri", "digest",
+                "runDetails", "metadata", "buildkit_metadata", "invocationId", "packages",
+                "creationInfo", "creators", "sourceInfo", "supplier", "originator",
+            } else "<other>"
+            reject_remaining_private_values(item, context=context, _debug_path=(*_debug_path, safe_key))
     elif isinstance(value, list):
         for item in value:
-            reject_remaining_private_values(item, context=context)
+            reject_remaining_private_values(item, context=context, _debug_path=(*_debug_path, "[]"))
     elif isinstance(value, str):
         if PERSON.search(value) or EMAIL.search(value) or LOCAL_PATH.search(value):
+            print(
+                f"[DEBUG-8e71] metadata field={'.'.join(_debug_path)}"
+                f" person={bool(PERSON.search(value))}"
+                f" email={bool(EMAIL.search(value))}"
+                f" local_path={bool(LOCAL_PATH.search(value))}",
+                file=sys.stderr,
+            )
             raise NormalizationError(f"{context} contains unhandled private metadata")
 
 
