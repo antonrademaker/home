@@ -17,7 +17,7 @@ from test_normalize_spdx import FixtureValidator, fixture
 
 def create_candidate(path, *, missing_provenance=False, wrong_subject=False, corrupt=False,
                      image_config=None, image_layers=None, sbom=None, provenance=None,
-                     statement_types=None):
+                     statement_types=None, statement_subjects=None):
     blobs = {}
 
     def blob(value, media, **extra):
@@ -46,7 +46,7 @@ def create_candidate(path, *, missing_provenance=False, wrong_subject=False, cor
         attachments.append(blob({
             "_type": (statement_types or {}).get(kind, "https://in-toto.io/Statement/v1"),
             "predicateType": kind,
-            "subject": [],
+            "subject": (statement_subjects or {}).get(kind, []),
             "predicate": predicate,
         }, oci.ATTESTATION, annotations={"in-toto.io/predicate-type": kind}))
     subject = {k: image[k] for k in ("mediaType", "digest", "size")}
@@ -118,12 +118,12 @@ class NormalizeOciTests(unittest.TestCase):
             self.assertEqual(fixture()["hasExtractedLicensingInfos"],
                              attachments[oci.SPDX][1]["predicate"]["hasExtractedLicensingInfos"])
 
-    def test_normalizes_legacy_spdx_statement_without_changing_provenance(self):
+    def test_normalizes_legacy_statements_without_changing_provenance(self):
         legacy_type = "https://in-toto.io/Statement/v0.1"
         with tempfile.TemporaryDirectory() as directory:
             source, output = Path(directory) / "source.tar", Path(directory) / "output.tar"
             original_image, original_attachments = create_candidate(
-                source, statement_types={oci.SPDX: legacy_type}
+                source, statement_types={oci.SPDX: legacy_type, oci.PROVENANCE: legacy_type}
             )
             with tarfile.open(source, "r:") as archive:
                 candidate = oci.Candidate(archive)
@@ -133,19 +133,34 @@ class NormalizeOciTests(unittest.TestCase):
             self.assertEqual(original_image, image)
             self.assertEqual(image["digest"], manifest["subject"]["digest"])
             self.assertEqual(legacy_type, attachments[oci.SPDX][1]["_type"])
+            self.assertEqual(legacy_type, attachments[oci.PROVENANCE][1]["_type"])
             self.assertNotIn("supplier", attachments[oci.SPDX][1]["predicate"]["packages"][0])
             self.assertEqual(original_attachments[1]["digest"], attachments[oci.PROVENANCE][0]["digest"])
 
     def test_rejects_unsupported_statement_types(self):
         for statement_types in (
             {oci.SPDX: "https://in-toto.io/Statement/v0.2"},
-            {oci.PROVENANCE: "https://in-toto.io/Statement/v0.1"},
+            {oci.PROVENANCE: "https://in-toto.io/Statement/v0.2"},
         ):
             with self.subTest(statement_types=statement_types), tempfile.TemporaryDirectory() as directory:
                 source = Path(directory) / "source.tar"
                 create_candidate(source, statement_types=statement_types)
                 with tarfile.open(source, "r:") as archive:
                     with self.assertRaisesRegex(oci.NormalizationError, "Unexpected attestation"):
+                        oci.prepare(oci.Candidate(archive), FixtureValidator())
+
+    def test_rejects_legacy_statements_with_unbound_subjects(self):
+        legacy_type = "https://in-toto.io/Statement/v0.1"
+        for kind in (oci.SPDX, oci.PROVENANCE):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / "source.tar"
+                create_candidate(
+                    source,
+                    statement_types={oci.SPDX: legacy_type, oci.PROVENANCE: legacy_type},
+                    statement_subjects={kind: [{"name": "unbound"}]},
+                )
+                with tarfile.open(source, "r:") as archive:
+                    with self.assertRaisesRegex(oci.NormalizationError, "Unsupported attestation subject"):
                         oci.prepare(oci.Candidate(archive), FixtureValidator())
 
     def test_rejects_missing_attestations_bad_binding_and_corrupt_blobs(self):

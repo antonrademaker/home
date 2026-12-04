@@ -202,7 +202,7 @@ def prepare(candidate, validator):
         annotations = descriptor.get("annotations", {})
         statement_type = statement.get("_type")
         if (kind not in (SPDX, PROVENANCE) or kind in seen or not isinstance(annotations, dict)
-                or not (statement_type == STATEMENT_V1 or (kind == SPDX and statement_type == STATEMENT_V01))
+                or statement_type not in (STATEMENT_V1, STATEMENT_V01)
                 or annotations.get("in-toto.io/predicate-type") != kind):
             print(
                 "[DEBUG-8e71] statement"
