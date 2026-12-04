@@ -24,7 +24,6 @@ jobs:
       Energy__Mode: Synthetic
       BETTERLEAKS_TEST_IMAGE: ghcr.io/betterleaks/betterleaks@sha256:3ed325d48423f229c09338dc9ffc6ab6c2c5606d13bb1a67400aef44da3683e4
       SKOPEO_IMAGE: quay.io/skopeo/stable@sha256:d0d9c22ee28fd0aee10de8b1ee2e2dfb5eab50d0f0b6a2558bd80a6112bb51fd
-      RUNTIME_BASE_IMAGE: docker://mcr.microsoft.com/dotnet/aspnet:11.0@sha256:3723d866fb35d0169bb7725184bd20cffe7dc90f0a20c24669db0086b53fbabc
       PUBLIC_RELEASES_ENABLED: ${{ vars.PUBLIC_RELEASES_ENABLED }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,35 +80,9 @@ jobs:
             --sbom=true \
             --output "type=oci,dest=$RUNNER_TEMP/source.oci.tar" \
             .
-      - name: Download pinned runtime base metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm \
-            --volume "$RUNNER_TEMP:/tmp/work" \
-            "$SKOPEO_IMAGE" \
-            copy --preserve-digests \
-            "$RUNTIME_BASE_IMAGE" \
-            dir:/tmp/work/runtime-base
-          python scripts/privacy/extract_runtime_base.py \
-            --skopeo-dir "$RUNNER_TEMP/runtime-base" \
-            --dockerfile Dockerfile \
-            --manifest-output "$RUNNER_TEMP/runtime-base-manifest.json" \
-            --config-output "$RUNNER_TEMP/runtime-base-config.json"
       - name: Run privacy gate
         shell: bash
-        run: |
-          set -euo pipefail
-          python scripts/privacy/privacy_gate.py \
-            --source "$RUNNER_TEMP/source.oci.tar" \
-            --schema "$RUNNER_TEMP/spdx-schema.json" \
-            --dockerfile Dockerfile \
-            --base-manifest "$RUNNER_TEMP/runtime-base-manifest.json" \
-            --base-config "$RUNNER_TEMP/runtime-base-config.json" \
-            --repo-root . \
-            --output "$RUNNER_TEMP/normalized-candidate.oci.tar" \
-            --evidence "$RUNNER_TEMP/privacy-evidence.json" \
-            --runtime docker
+        run: bash scripts/privacy/gate_candidate.sh
       - name: Upload accepted OCI candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

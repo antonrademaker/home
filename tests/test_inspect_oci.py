@@ -1,3 +1,4 @@
+import copy
 import gzip
 import hashlib
 import io
@@ -138,6 +139,63 @@ class InspectOciTests(unittest.TestCase):
             manifest_file.write_bytes(manifest + b" ")
             with self.assertRaises(oci.NormalizationError):
                 inspector.trusted_base(dockerfile, manifest_file, config_file)
+
+    def test_pinned_index_must_authorize_the_exact_linux_amd64_manifest(self):
+        config = oci.encode({"rootfs": {"diff_ids": []}, "history": []})
+        manifest = oci.encode({
+            "schemaVersion": 2,
+            "config": {"digest": "sha256:" + hashlib.sha256(config).hexdigest(), "size": len(config)},
+            "layers": [],
+        })
+        descriptor = {
+            "mediaType": oci.MANIFEST,
+            "digest": "sha256:" + hashlib.sha256(manifest).hexdigest(),
+            "size": len(manifest),
+            "platform": {"os": "linux", "architecture": "amd64"},
+        }
+        index = {"schemaVersion": 2, "mediaType": oci.INDEX, "manifests": [descriptor]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dockerfile, reference_file, manifest_file, config_file = (root / name for name in (
+                "Dockerfile", "reference.json", "manifest.json", "config.json"
+            ))
+            manifest_file.write_bytes(manifest)
+            config_file.write_bytes(config)
+
+            def use_index(value):
+                raw = oci.encode(value)
+                reference_file.write_bytes(raw)
+                dockerfile.write_text(
+                    "FROM example.invalid/base:1.0@sha256:"
+                    + hashlib.sha256(raw).hexdigest() + " AS runtime\n",
+                    encoding="utf-8",
+                )
+
+            use_index(index)
+            inspector.trusted_base(dockerfile, manifest_file, config_file, reference_file)
+
+            for change in ("platform", "size", "digest", "media_type", "duplicate"):
+                with self.subTest(change=change):
+                    invalid = copy.deepcopy(index)
+                    selected = invalid["manifests"][0]
+                    if change == "platform":
+                        selected["platform"]["architecture"] = "arm64"
+                    elif change == "size":
+                        selected["size"] += 1
+                    elif change == "digest":
+                        selected["digest"] = "sha256:" + "0" * 64
+                    elif change == "media_type":
+                        selected["mediaType"] = "application/example"
+                    else:
+                        invalid["manifests"].append(copy.deepcopy(selected))
+                    use_index(invalid)
+                    with self.assertRaises(oci.NormalizationError):
+                        inspector.trusted_base(dockerfile, manifest_file, config_file, reference_file)
+
+            use_index(index)
+            reference_file.write_bytes(reference_file.read_bytes() + b" ")
+            with self.assertRaises(oci.NormalizationError):
+                inspector.trusted_base(dockerfile, manifest_file, config_file, reference_file)
 
 
 if __name__ == "__main__":

@@ -69,13 +69,16 @@ def safe_publish(temporary, output, evidence_temporary, evidence):
 
 
 def run_gate(source, schema, dockerfile, base_manifest, base_config, repo_root,
-             output, evidence, runtime):
+             output, evidence, runtime, base_reference=None):
     source, output, evidence = (Path(path) for path in (source, output, evidence))
+    dockerfile, repo_root = Path(dockerfile), Path(repo_root)
     if (output.resolve() == evidence.resolve() or source.resolve() in (output.resolve(), evidence.resolve())
             or output.exists() or evidence.exists()):
         raise NormalizationError("Privacy gate output paths are invalid")
+    if dockerfile.resolve() != (repo_root / "Dockerfile").resolve():
+        raise NormalizationError("Dockerfile does not match the reviewed build boundary")
     reviewed = read_json(PRIVACY / "reviewed_build_inputs.json")
-    review_build_inputs.check(Path(repo_root), reviewed)
+    build_inputs = review_build_inputs.check(repo_root, reviewed)
     values = forbidden_values(PRIVACY / "forbidden_values.json")
     baseline = read_json(PRIVACY / "reviewed_sbom_findings.json")
     validator = load_schema(Path(schema))
@@ -94,9 +97,9 @@ def run_gate(source, schema, dockerfile, base_manifest, base_config, repo_root,
                 layout, index, replacements = normalize_oci.prepare(candidate, validator)
                 normalize_oci.write_candidate(candidate, layout, index, replacements, temporary)
             result = verify_scan.scan_and_verify(
-                source, temporary, validator, Path(dockerfile), Path(base_manifest),
+                source, temporary, validator, dockerfile, Path(base_manifest),
                 Path(base_config), inspect_oci.ForbiddenScanner(values), baseline,
-                values, runtime,
+                values, runtime, Path(base_reference) if base_reference is not None else None,
             )
             candidate_digest = "sha256:" + result["candidate_sha256"]
             if digest(source) != source_digest or digest(temporary) != candidate_digest:
@@ -111,7 +114,7 @@ def run_gate(source, schema, dockerfile, base_manifest, base_config, repo_root,
                 "scanner_version": result["scanner_version"],
                 "scanner_findings": result["scanner_findings"],
                 "reviewed_sbom_findings": result["reviewed_sbom_findings"],
-                "build_inputs": reviewed,
+                "build_inputs": build_inputs,
             }
             evidence_temporary.write_text(
                 json.dumps(evidence_document, sort_keys=True, separators=(",", ":")) + "\n",
@@ -133,12 +136,13 @@ def main():
         "repo-root", "output", "evidence",
     ):
         parser.add_argument("--" + argument, type=Path, required=True)
+    parser.add_argument("--base-reference", type=Path)
     parser.add_argument("--runtime", choices=("docker", "podman"), default="docker")
     args = parser.parse_args()
     try:
         run_gate(
             args.source, args.schema, args.dockerfile, args.base_manifest, args.base_config,
-            args.repo_root, args.output, args.evidence, args.runtime,
+            args.repo_root, args.output, args.evidence, args.runtime, args.base_reference,
         )
     except NormalizationError:
         print("Privacy gate failed; publication is blocked.", file=sys.stderr)

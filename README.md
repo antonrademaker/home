@@ -110,17 +110,24 @@ digest evidence. The archive must contain one Linux amd64 image and its bundled
 SPDX and provenance attestations; unsupported or additional metadata blocks.
 
 Run the gate with a candidate OCI archive, the pinned SPDX schema, and raw
-manifest/config JSON for the exact runtime base referenced by the Dockerfile.
-The gate verifies the base manifest digest against the Dockerfile and the config
-digest against that manifest. Keep the two outputs in a private temporary
-directory on one filesystem; neither output may already exist.
+manifest/config JSON for the runtime base. For a multi-platform base, also pass
+the raw index referenced by the Dockerfile as `--base-reference`; the gate
+verifies its digest and the selected Linux/amd64 manifest's digest and size.
+For a directly pinned manifest, `--base-reference` is optional. The config must
+match that manifest. `--dockerfile` must resolve to the Dockerfile under
+`--repo-root`, so the inspected base and recorded build boundary agree. Keep the
+outputs in a private temporary directory on one filesystem; neither output may
+already exist. The
+[candidate gate helper](scripts/privacy/gate_candidate.sh) shows how the
+workflows obtain the unmodified reference and platform metadata with Skopeo.
 
 ```powershell
-docker pull $env:BETTERLEAKS_TEST_IMAGE
-python scripts\privacy\privacy_gate.py `
+docker pull ghcr.io/betterleaks/betterleaks@sha256:3ed325d48423f229c09338dc9ffc6ab6c2c5606d13bb1a67400aef44da3683e4
+& "$env:TEMP\home-energy-spdx-venv\Scripts\python.exe" scripts\privacy\privacy_gate.py `
   --source "$env:TEMP\candidate.oci.tar" `
-  --schema $env:SPDX_SCHEMA_PATH `
+  --schema "$env:TEMP\spdx-schema.json" `
   --dockerfile Dockerfile `
+  --base-reference "$env:TEMP\runtime-base-reference.json" `
   --base-manifest "$env:TEMP\runtime-base-manifest.json" `
   --base-config "$env:TEMP\runtime-base-config.json" `
   --repo-root . `
@@ -139,8 +146,32 @@ artifact digests matched. This rehearsal does not exercise GHCR or authorize
 publication.
 
 The [build-input baseline](scripts/privacy/reviewed_build_inputs.json) detects
-changes to the reviewed Dockerfile and allowlist. Review those changes before
-updating the baseline; matching hashes do not replace a privacy review.
+changes to the reviewed Dockerfile structure and allowlist. Pinned version tags
+and digests may change for the already-reviewed base image names; changes to
+image names, stages, build instructions, or the allowlist require review and a
+new baseline. The evidence records both the reviewed template hash and the
+line-ending-normalized hash of the actual Dockerfile. Matching hashes do not
+replace a privacy review, and unknown scanner findings still block the gate.
+After reviewing a boundary change, calculate the replacement fingerprints
+without automatically updating the baseline:
+
+```powershell
+$python = "$env:TEMP\home-energy-spdx-venv\Scripts\python.exe"
+@'
+import hashlib
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path("scripts", "privacy")))
+from base_images import normalized_dockerfile
+
+ignore = Path(".dockerignore").read_bytes().replace(b"\r\n", b"\n")
+dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+print("dockerignore_sha256:", hashlib.sha256(ignore).hexdigest())
+print("dockerfile_template_sha256:", hashlib.sha256(normalized_dockerfile(dockerfile).encode("utf-8")).hexdigest())
+'@ | & $python -
+Remove-Variable python
+```
+
 Keep generated SBOMs, candidate archives, and evidence in private temporary
 storage. The offline candidate was round-tripped through a private loopback
 registry, but the normal production build has not yet completed its full
@@ -155,7 +186,9 @@ Linux/amd64 OCI candidate with provenance and an SBOM; and runs the privacy
 gate. Pull-request CI has no registry write permission. The release workflow
 keeps validation and publication in separate jobs, and the publication job
 can consume only the candidate archive and digest evidence produced by the
-successful gate.
+successful gate. Dependabot pull requests also build and inspect a candidate
+without publishing or uploading it; other pull requests run the regular image
+build.
 
 Use **Run workflow** (`workflow_dispatch`) for a candidate-only rehearsal from
 the selected branch. It runs the same validation, build, and privacy gate and

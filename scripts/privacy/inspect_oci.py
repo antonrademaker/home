@@ -7,32 +7,57 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import re
 import sys
 import tarfile
 import zlib
 
 from jsonschema.exceptions import SchemaError, ValidationError
 
+import base_images
 from normalize_oci import Candidate, INDEX, MANIFEST, decode, prepare
 from normalize_spdx import NormalizationError, load_schema, reject_remaining_private_values, unique_object
 
 
-BASE_REFERENCE = re.compile(
-    r"^FROM\s+\S+@(?P<digest>sha256:[0-9a-f]{64})\s+AS\s+runtime\s*$",
-    re.IGNORECASE | re.MULTILINE,
-)
-
-
-def trusted_base(dockerfile, manifest_path, config_path):
-    references = BASE_REFERENCE.findall(dockerfile.read_text(encoding="utf-8"))
-    if len(references) != 1:
-        raise NormalizationError("Runtime base reference is not pinned")
+def trusted_base(dockerfile, manifest_path, config_path, reference_path=None):
+    _, digest = base_images.runtime_base(dockerfile.read_text(encoding="utf-8"))
     raw = manifest_path.read_bytes()
-    if "sha256:" + hashlib.sha256(raw).hexdigest() != references[0]:
-        raise NormalizationError("Runtime base manifest digest mismatch")
+    reference = reference_path.read_bytes() if reference_path is not None else raw
+    if "sha256:" + hashlib.sha256(reference).hexdigest() != digest:
+        raise NormalizationError("Runtime base reference digest mismatch")
+    selected_type = None
+    if reference != raw:
+        try:
+            index = decode(reference)
+        except (ValueError, UnicodeDecodeError):
+            raise NormalizationError("Invalid runtime base index") from None
+        if (not isinstance(index, dict) or index.get("schemaVersion") != 2
+                or index.get("mediaType") not in (
+                    "application/vnd.oci.image.index.v1+json",
+                    "application/vnd.docker.distribution.manifest.list.v2+json",
+                )
+                or not isinstance(index.get("manifests"), list)):
+            raise NormalizationError("Invalid runtime base index")
+        manifest_digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+        matches = [
+            item for item in index["manifests"]
+            if isinstance(item, dict)
+            and isinstance(item.get("platform"), dict)
+            and item["platform"].get("os") == "linux"
+            and item["platform"].get("architecture") == "amd64"
+            and item.get("digest") == manifest_digest
+            and type(item.get("size")) is int and item["size"] == len(raw)
+            and item.get("mediaType") in (
+                "application/vnd.oci.image.manifest.v1+json",
+                "application/vnd.docker.distribution.manifest.v2+json",
+            )
+        ]
+        if len(matches) != 1:
+            raise NormalizationError("Runtime base index does not match the platform manifest")
+        selected_type = matches[0]["mediaType"]
     manifest = decode(raw)
-    if not isinstance(manifest, dict) or manifest.get("schemaVersion") != 2:
+    if (not isinstance(manifest, dict) or manifest.get("schemaVersion") != 2
+            or (selected_type is not None and "mediaType" in manifest
+                and manifest["mediaType"] != selected_type)):
         raise NormalizationError("Invalid runtime base manifest")
     config_descriptor = manifest.get("config")
     if not isinstance(config_descriptor, dict):
@@ -169,10 +194,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("source", "candidate", "schema", "dockerfile", "base-manifest", "base-config", "forbidden"):
         parser.add_argument("--" + option, type=Path, required=True)
+    parser.add_argument("--base-reference", type=Path)
     args = parser.parse_args()
     try:
         validator = load_schema(args.schema)
-        manifest, config = trusted_base(args.dockerfile, args.base_manifest, args.base_config)
+        manifest, config = trusted_base(
+            args.dockerfile, args.base_manifest, args.base_config, args.base_reference
+        )
         values = json.loads(args.forbidden.read_bytes(), object_pairs_hook=unique_object)
         scanner = ForbiddenScanner(values)
         with tarfile.open(args.source, "r:") as original, tarfile.open(args.candidate, "r:") as normalized:

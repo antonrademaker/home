@@ -3,6 +3,7 @@
 import hashlib
 import re
 
+import base_images
 from normalize_spdx import NormalizationError
 
 
@@ -11,11 +12,12 @@ HASH = re.compile(r"[0-9a-f]{64}\Z")
 
 def check(root, reviewed):
     if (not isinstance(reviewed, dict)
-            or set(reviewed) != {"dockerignore_sha256", "dockerfile_sha256"}
+            or set(reviewed) != {"dockerignore_sha256", "dockerfile_template_sha256"}
             or any(not isinstance(value, str) or not HASH.fullmatch(value) for value in reviewed.values())):
         raise NormalizationError("Invalid reviewed build-input baseline")
     contents = {}
-    for name, key in ((".dockerignore", "dockerignore_sha256"), ("Dockerfile", "dockerfile_sha256")):
+    hashes = {}
+    for name in (".dockerignore", "Dockerfile"):
         path = root / name
         try:
             if path.is_symlink() or not path.is_file():
@@ -23,7 +25,16 @@ def check(root, reviewed):
             data = path.read_bytes().replace(b"\r\n", b"\n")
         except OSError:
             raise NormalizationError("Reviewed build boundary unavailable") from None
-        if hashlib.sha256(data).hexdigest() != reviewed[key]:
+        hashes[name] = hashlib.sha256(data).hexdigest()
+        try:
+            if name == "Dockerfile":
+                template = base_images.normalized_dockerfile(data.decode("utf-8")).encode("utf-8")
+                actual, key = hashlib.sha256(template).hexdigest(), "dockerfile_template_sha256"
+            else:
+                actual, key = hashes[name], "dockerignore_sha256"
+        except UnicodeDecodeError:
+            raise NormalizationError("Invalid reviewed Dockerfile") from None
+        if actual != reviewed[key]:
             raise NormalizationError("Image build boundary requires review")
         contents[name] = data
     try:
@@ -46,3 +57,8 @@ def check(root, reviewed):
                 raise NormalizationError("Build input is a symbolic link")
         if not (current.is_dir() if directory else current.is_file()):
             raise NormalizationError("Reviewed build input unavailable")
+    return {
+        "dockerignore_sha256": hashes[".dockerignore"],
+        "dockerfile_sha256": hashes["Dockerfile"],
+        "dockerfile_template_sha256": reviewed["dockerfile_template_sha256"],
+    }

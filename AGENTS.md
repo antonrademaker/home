@@ -11,6 +11,10 @@
 - Treat secret scanning as one check, not proof that personal data is absent. Include synthetic forbidden-value tests and a review of the build-input allowlist. If a sensitive value is found, block publication, remove the source of the leak, rebuild, and rotate exposed credentials where applicable.
 - Application logs and browser responses must exclude credentials and unrelated Home Assistant payloads. Runtime browser responses may contain the household readings required by the dashboard; they are not public build artifacts.
 
+## Container build tooling
+
+- For Podman and BuildKit interoperability, see [Using Podman with BuildKit](https://pythonspeed.com/articles/podman-buildkit/). The article is dated and demonstrates a privileged daemon; verify current compatibility and permissions before following it.
+
 ## Planning
 
 Track public milestones in `docs/ROADMAP.md`. When working on the household deployment or its decisions, read `.private/PLAN.md` if available and keep household-specific progress and open questions there; never copy those details into public docs or commits. Contributors without private files can implement the public roadmap using synthetic data. Keep stable task IDs and leave implementation checkboxes open until verified. Use MIT licensing, public GHCR images, and versioned releases; apply the image privacy gate before publication and retain required license notices.
