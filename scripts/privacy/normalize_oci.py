@@ -23,6 +23,8 @@ EMPTY_CONFIG = "application/vnd.oci.empty.v1+json"
 ATTESTATION = "application/vnd.in-toto+json"
 SPDX = "https://spdx.dev/Document"
 PROVENANCE = "https://slsa.dev/provenance/v1"
+STATEMENT_V1 = "https://in-toto.io/Statement/v1"
+STATEMENT_V01 = "https://in-toto.io/Statement/v0.1"
 MAX_JSON_SIZE = 128 * 1024 * 1024
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
@@ -198,8 +200,9 @@ def prepare(candidate, validator):
         statement = candidate.read_json(descriptor, ATTESTATION)
         kind = statement.get("predicateType")
         annotations = descriptor.get("annotations", {})
+        statement_type = statement.get("_type")
         if (kind not in (SPDX, PROVENANCE) or kind in seen or not isinstance(annotations, dict)
-                or statement.get("_type") != "https://in-toto.io/Statement/v1"
+                or not (statement_type == STATEMENT_V1 or (kind == SPDX and statement_type == STATEMENT_V01))
                 or annotations.get("in-toto.io/predicate-type") != kind):
             print(
                 "[DEBUG-8e71] statement"
