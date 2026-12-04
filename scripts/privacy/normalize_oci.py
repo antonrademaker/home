@@ -168,24 +168,12 @@ def prepare(candidate, validator):
         candidate.read_blob(layer)
 
     attestation_manifest = candidate.read_json(attestation, MANIFEST)
-    expected_subject = {key: image[key] for key in ("mediaType", "digest", "size")}
     if (attestation_manifest.get("schemaVersion") != 2
             or attestation_manifest.get("mediaType") != MANIFEST
             or attestation_manifest.get("artifactType") != "application/vnd.docker.attestation.manifest.v1+json"
-            or attestation_manifest.get("subject") != expected_subject):
-        subject = attestation_manifest.get("subject")
-        config = attestation_manifest.get("config")
-        print(
-            "[DEBUG-8e71] attestation"
-            f" schema={attestation_manifest.get('schemaVersion') == 2}"
-            f" media={attestation_manifest.get('mediaType') == MANIFEST}"
-            f" artifact={attestation_manifest.get('artifactType') == 'application/vnd.docker.attestation.manifest.v1+json'}"
-            f" subject_present={isinstance(subject, dict)}"
-            f" subject_fields_match={isinstance(subject, dict) and all(subject.get(key) == value for key, value in expected_subject.items())}"
-            f" subject_exact={subject == expected_subject}"
-            f" empty_config={isinstance(config, dict) and config.get('mediaType') == EMPTY_CONFIG}",
-            file=sys.stderr,
-        )
+            or attestation_manifest.get("subject") != {
+                key: image[key] for key in ("mediaType", "digest", "size")
+            }):
         raise NormalizationError("Attestation manifest binding is invalid")
     if candidate.read_json(attestation_manifest.get("config", {}), EMPTY_CONFIG) != {}:
         raise NormalizationError("Invalid attestation configuration")
@@ -204,17 +192,6 @@ def prepare(candidate, validator):
         if (kind not in (SPDX, PROVENANCE) or kind in seen or not isinstance(annotations, dict)
                 or statement_type not in (STATEMENT_V1, STATEMENT_V01)
                 or annotations.get("in-toto.io/predicate-type") != kind):
-            print(
-                "[DEBUG-8e71] statement"
-                f" spdx={kind == SPDX}"
-                f" provenance={kind == PROVENANCE}"
-                f" duplicate={isinstance(kind, str) and kind in seen}"
-                f" annotations={isinstance(annotations, dict)}"
-                f" v1={statement.get('_type') == 'https://in-toto.io/Statement/v1'}"
-                f" v01={statement.get('_type') == 'https://in-toto.io/Statement/v0.1'}"
-                f" predicate_matches={isinstance(annotations, dict) and annotations.get('in-toto.io/predicate-type') == kind}",
-                file=sys.stderr,
-            )
             raise NormalizationError("Unexpected attestation")
         if statement.get("subject") != []:
             raise NormalizationError("Unsupported attestation subject")

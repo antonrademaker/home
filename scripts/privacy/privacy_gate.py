@@ -144,22 +144,7 @@ def main():
             args.source, args.schema, args.dockerfile, args.base_manifest, args.base_config,
             args.repo_root, args.output, args.evidence, args.runtime, args.base_reference,
         )
-    except NormalizationError as error:
-        current = error
-        visited = set()
-        while current is not None and id(current) not in visited:
-            visited.add(id(current))
-            frame = current.__traceback__
-            while frame is not None:
-                filename = Path(frame.tb_frame.f_code.co_filename).name
-                if filename in {
-                    "privacy_gate.py", "normalize_oci.py", "normalize_spdx.py",
-                    "review_build_inputs.py", "inspect_oci.py", "verify_scan.py",
-                    "betterleaks_scan.py", "reviewed_sbom_findings.py",
-                }:
-                    print(f"[DEBUG-8e71] {filename}:{frame.tb_lineno}", file=sys.stderr)
-                frame = frame.tb_next
-            current = current.__context__
+    except NormalizationError:
         print("Privacy gate failed; publication is blocked.", file=sys.stderr)
         return 1
     print("Privacy checks completed for the recorded OCI index; this command does not publish.")

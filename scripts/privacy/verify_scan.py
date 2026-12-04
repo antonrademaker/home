@@ -3,7 +3,6 @@
 from pathlib import Path
 import re
 import shutil
-import sys
 import tarfile
 import tempfile
 import zlib
@@ -12,7 +11,7 @@ import betterleaks_scan
 import inspect_oci
 from normalize_oci import Candidate, DIGEST, INDEX, MANIFEST, SPDX
 from normalize_spdx import NormalizationError
-from reviewed_sbom_findings import approved_indexes, decoded_cpe_lines
+from reviewed_sbom_findings import approved_indexes
 
 
 BASE_EXCEPTION = (
@@ -177,28 +176,5 @@ def verify(source, candidate, validator, dockerfile, base_manifest_path, base_co
                 or attributes.get("container.layer_digest") != manifest["layers"][number]["digest"]
                 or attributes.get("container.diff_id") != base_diffs[number]
                 or attributes.get("container.platform") != "linux/amd64"):
-            location = finding.get("location", {})
-            location = location if isinstance(location, dict) else {}
-            line = location.get("start_line")
-            cpe_lines = decoded_cpe_lines(inspect_oci.decode(statement))
-            cpe = cpe_lines.get(line) if type(line) is int else None
-            match = finding.get("match", {})
-            match = match if isinstance(match, dict) else {}
-            print(
-                "[DEBUG-8e71] finding"
-                f" in_base={number < len(base_diffs)}"
-                f" file={attributes.get('resource') == 'container.file'}"
-                f" artifact={attributes.get('resource') == 'container.artifact'}"
-                f" image={attributes.get('container.digest') == image['digest']}"
-                f" attestation={attributes.get('container.digest') == attestation['digest']}"
-                f" sbom={attributes.get('container.layer_digest') == sbom['digest']}"
-                f" decoded={attributes.get('container.representation') == 'decoded'}"
-                f" cpe={cpe is not None}"
-                f" generic={finding.get('rule_id') == 'generic-password'}"
-                f" rule_known={any(item['rule_hash'] == finding.get('rule_hash') for item in baseline['approved'])}"
-                f" reference_known={cpe is not None and any(item['reference_sha256'] == cpe for item in baseline['approved'])}"
-                f" fingerprint_known={any(item['match_fingerprint'] == match.get('fingerprint') for item in baseline['approved'])}",
-                file=sys.stderr,
-            )
             raise NormalizationError("Unapproved scanner finding")
     return {"reviewed_sbom_findings": len(approved)}
