@@ -166,12 +166,24 @@ def prepare(candidate, validator):
         candidate.read_blob(layer)
 
     attestation_manifest = candidate.read_json(attestation, MANIFEST)
+    expected_subject = {key: image[key] for key in ("mediaType", "digest", "size")}
     if (attestation_manifest.get("schemaVersion") != 2
             or attestation_manifest.get("mediaType") != MANIFEST
             or attestation_manifest.get("artifactType") != "application/vnd.docker.attestation.manifest.v1+json"
-            or attestation_manifest.get("subject") != {
-                key: image[key] for key in ("mediaType", "digest", "size")
-            }):
+            or attestation_manifest.get("subject") != expected_subject):
+        subject = attestation_manifest.get("subject")
+        config = attestation_manifest.get("config")
+        print(
+            "[DEBUG-8e71] attestation"
+            f" schema={attestation_manifest.get('schemaVersion') == 2}"
+            f" media={attestation_manifest.get('mediaType') == MANIFEST}"
+            f" artifact={attestation_manifest.get('artifactType') == 'application/vnd.docker.attestation.manifest.v1+json'}"
+            f" subject_present={isinstance(subject, dict)}"
+            f" subject_fields_match={isinstance(subject, dict) and all(subject.get(key) == value for key, value in expected_subject.items())}"
+            f" subject_exact={subject == expected_subject}"
+            f" empty_config={isinstance(config, dict) and config.get('mediaType') == EMPTY_CONFIG}",
+            file=sys.stderr,
+        )
         raise NormalizationError("Attestation manifest binding is invalid")
     if candidate.read_json(attestation_manifest.get("config", {}), EMPTY_CONFIG) != {}:
         raise NormalizationError("Invalid attestation configuration")
