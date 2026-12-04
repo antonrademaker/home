@@ -25,6 +25,49 @@ ROOT = Path(__file__).resolve().parents[2]
 PRIVACY = ROOT / "scripts" / "privacy"
 SYNTHETIC_VALUE = re.compile(r"[A-Z0-9_]{8,128}\Z")
 
+GATE_STAGES = {
+    "inputs": "Checking reviewed build inputs and gate configuration",
+    "normalize": "Normalizing OCI candidate and validating the SBOM",
+    "inspect": "Inspecting image, metadata, and scanner findings",
+    "record": "Verifying and recording the candidate and evidence",
+}
+
+SAFE_FAILURE_DETAILS = {
+    "Image build boundary requires review": "the Dockerfile or build allowlist differs from the reviewed boundary",
+    "Dockerfile does not match the reviewed build boundary": "the Dockerfile is outside the reviewed build boundary",
+    "SPDX schema unavailable": "the SPDX schema is unavailable",
+    "Unrecognized SPDX schema": "the SPDX schema does not match the pinned schema",
+    "SPDX schema validation failed": "SPDX schema validation failed",
+    "SPDX component inventory changed": "SBOM normalization changed the component inventory",
+    "SPDX file inventory changed": "SBOM normalization changed the file inventory",
+    "SBOM contains unhandled source path": "the SBOM contains an unhandled source path; investigate privately",
+    "SBOM contains unhandled contributor metadata": "the SBOM contains unhandled contributor metadata; investigate privately",
+    "SBOM contains unhandled private metadata": "the SBOM contains unhandled private metadata; investigate privately",
+    "OCI metadata contains unhandled private metadata": "OCI metadata contains unhandled private metadata; investigate privately",
+    "Synthetic forbidden value detected": "a synthetic forbidden-value check failed; investigate privately",
+    "Invalid attestation manifest": "the OCI attestation manifest format is invalid",
+    "Unsupported attestation artifact type": (
+        "unsupported OCI attestation artifact format; check BuildKit OCI-artifact output settings"
+    ),
+    "Attestation image binding is invalid": "the OCI attestation descriptor does not bind to the image",
+    "Attestation manifest binding is invalid": "the OCI attestation subject does not bind to the image",
+    "Expected SPDX and provenance attestations": "the candidate must contain SPDX and provenance attestations",
+    "Unsupported attestation predicate": "the attestation predicate is unsupported; SPDX and SLSA v1 are required",
+    "Duplicate attestation predicate": "the candidate contains duplicate attestation predicates",
+    "Invalid attestation annotations": "the attestation annotations are invalid",
+    "Unsupported attestation statement type": "the in-toto statement version is unsupported; use v0.1 or v1",
+    "Attestation predicate annotation mismatch": "the attestation predicate does not match its annotation",
+    "Unsupported attestation subject": "the attestation statement subject is unsupported",
+    "Unapproved scanner finding": "unapproved scanner finding; investigate privately before changing reviewed approvals",
+    "Scanner report incomplete or incompatible": "the scanner report is incomplete or incompatible",
+    "Scanner report is incomplete or incompatible": "the scanner report is incomplete or incompatible",
+    "Scanner emitted unexpected diagnostics": "the scanner emitted unexpected diagnostics; investigate privately",
+    "Scanner runtime unavailable": "the scanner container runtime is unavailable",
+    "Scanner configuration unavailable": "the scanner configuration is unavailable",
+    "Privacy gate candidate changed during inspection": "the candidate changed during inspection",
+    "Candidate changed during inspection": "the candidate changed during inspection",
+}
+
 
 def read_json(path):
     try:
@@ -69,21 +112,30 @@ def safe_publish(temporary, output, evidence_temporary, evidence):
 
 
 def run_gate(source, schema, dockerfile, base_manifest, base_config, repo_root,
-             output, evidence, runtime, base_reference=None):
-    source, output, evidence = (Path(path) for path in (source, output, evidence))
-    dockerfile, repo_root = Path(dockerfile), Path(repo_root)
-    if (output.resolve() == evidence.resolve() or source.resolve() in (output.resolve(), evidence.resolve())
-            or output.exists() or evidence.exists()):
-        raise NormalizationError("Privacy gate output paths are invalid")
-    if dockerfile.resolve() != (repo_root / "Dockerfile").resolve():
-        raise NormalizationError("Dockerfile does not match the reviewed build boundary")
-    reviewed = read_json(PRIVACY / "reviewed_build_inputs.json")
-    build_inputs = review_build_inputs.check(repo_root, reviewed)
-    values = forbidden_values(PRIVACY / "forbidden_values.json")
-    baseline = read_json(PRIVACY / "reviewed_sbom_findings.json")
-    validator = load_schema(Path(schema))
+             output, evidence, runtime, base_reference=None, *, report_progress=None):
+    def progress(stage):
+        if report_progress is not None:
+            report_progress(stage)
 
     try:
+        progress("inputs")
+        source, output, evidence = (Path(path) for path in (source, output, evidence))
+        dockerfile, repo_root = Path(dockerfile), Path(repo_root)
+        if (output.resolve() == evidence.resolve() or source.resolve() in (output.resolve(), evidence.resolve())
+                or output.exists() or evidence.exists()):
+            raise NormalizationError("Privacy gate output paths are invalid")
+        if dockerfile.resolve() != (repo_root / "Dockerfile").resolve():
+            raise NormalizationError("Dockerfile does not match the reviewed build boundary")
+        reviewed = read_json(PRIVACY / "reviewed_build_inputs.json")
+        build_inputs = review_build_inputs.check(repo_root, reviewed)
+        values = forbidden_values(PRIVACY / "forbidden_values.json")
+        baseline = read_json(PRIVACY / "reviewed_sbom_findings.json")
+        try:
+            validator = load_schema(Path(schema))
+        except OSError:
+            raise NormalizationError("SPDX schema unavailable") from None
+
+        progress("normalize")
         output.parent.mkdir(parents=True, exist_ok=True)
         evidence.parent.mkdir(parents=True, exist_ok=True)
         if output.parent.stat().st_dev != evidence.parent.stat().st_dev:
@@ -96,11 +148,13 @@ def run_gate(source, schema, dockerfile, base_manifest, base_config, repo_root,
                 candidate = normalize_oci.Candidate(archive)
                 layout, index, replacements = normalize_oci.prepare(candidate, validator)
                 normalize_oci.write_candidate(candidate, layout, index, replacements, temporary)
+            progress("inspect")
             result = verify_scan.scan_and_verify(
                 source, temporary, validator, dockerfile, Path(base_manifest),
                 Path(base_config), inspect_oci.ForbiddenScanner(values), baseline,
                 values, runtime, Path(base_reference) if base_reference is not None else None,
             )
+            progress("record")
             candidate_digest = "sha256:" + result["candidate_sha256"]
             if digest(source) != source_digest or digest(temporary) != candidate_digest:
                 raise NormalizationError("Privacy gate candidate changed during inspection")
@@ -123,7 +177,8 @@ def run_gate(source, schema, dockerfile, base_manifest, base_config, repo_root,
             safe_publish(temporary, output, evidence_temporary, evidence)
     except NormalizationError:
         raise
-    except (OSError, EOFError, ValueError, KeyError, TypeError, tarfile.TarError,
+    except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError,
+            IndexError, OverflowError, RecursionError, tarfile.TarError,
             SchemaError, ValidationError, zlib.error):
         raise NormalizationError("Privacy gate failed or inspection was unavailable") from None
     return evidence_document
@@ -139,13 +194,23 @@ def main():
     parser.add_argument("--base-reference", type=Path)
     parser.add_argument("--runtime", choices=("docker", "podman"), default="docker")
     args = parser.parse_args()
+
+    def report_progress(stage):
+        print(f"Privacy gate: {GATE_STAGES[stage]}.", flush=True)
+
     try:
         run_gate(
             args.source, args.schema, args.dockerfile, args.base_manifest, args.base_config,
             args.repo_root, args.output, args.evidence, args.runtime, args.base_reference,
+            report_progress=report_progress,
         )
-    except NormalizationError:
-        print("Privacy gate failed; publication is blocked.", file=sys.stderr)
+    except NormalizationError as error:
+        detail = None
+        if len(error.args) == 1 and type(error.args[0]) is str:
+            detail = SAFE_FAILURE_DETAILS.get(error.args[0])
+        if detail is None:
+            detail = "unclassified failure; investigate privately"
+        print(f"Privacy gate failed ({detail}); publication is blocked.", file=sys.stderr)
         return 1
     print("Privacy checks completed for the recorded OCI index; this command does not publish.")
     return 0

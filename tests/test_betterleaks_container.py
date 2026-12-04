@@ -13,6 +13,7 @@ from test_inspect_oci import LAYER_TYPE, layer
 from test_normalize_oci import create_candidate
 from test_normalize_spdx import fixture
 import betterleaks_scan
+import verify_scan
 
 
 MARKER = "SYNTHETIC_PRIVACY_CANARY_239A"
@@ -244,6 +245,38 @@ class BetterleaksContainerTests(unittest.TestCase):
             with self.assertRaises(betterleaks_scan.NormalizationError) as error:
                 betterleaks_scan._scan_archive(source, self.runtime, self.config)
             self.assertNotIn(MARKER, str(error.exception))
+
+    def test_reviewed_rule_hashes_match_production_scanner_configuration(self):
+        self.assertEqual(self.image, betterleaks_scan.IMAGE, "Scanner test and gate images differ")
+        privacy = Path(__file__).resolve().parents[1] / "scripts" / "privacy"
+        baseline = json.loads((privacy / "reviewed_sbom_findings.json").read_bytes())
+        values = json.loads((privacy / "forbidden_values.json").read_bytes())
+        self.assertEqual(betterleaks_scan.VERSION, baseline["scanner_version"])
+        if not baseline["approved"]:
+            self.skipTest("There are no reviewed SBOM findings to compare")
+        expected = {entry["rule_hash"] for entry in baseline["approved"]}
+        config = betterleaks_scan.scanner_config(self.runtime, values)
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "synthetic.txt"
+            value = "SYNTHETIC_SCANNER_RULE_TEST_9876543210"
+            source.write_bytes(f'password = "{value}"\n'.encode("utf-8"))
+            for name, scanner_config in (
+                ("standard", config),
+                ("base exception", verify_scan.exception_config(config)),
+            ):
+                with self.subTest(configuration=name):
+                    report = betterleaks_scan._scan(
+                        source, self.runtime, scanner_config, filesystem=True
+                    )
+                    findings = [
+                        item["rule_hash"] for item in report["findings"]
+                        if item.get("rule_id") == "generic-password"
+                    ]
+                    self.assertTrue(findings, "Synthetic scanner finding was not detected")
+                    self.assertEqual(
+                        expected, set(findings),
+                        "Reviewed SBOM scanner rule hashes differ from the production scanner",
+                    )
 
     def test_excessively_nested_frontend_archive_is_incomplete(self):
         content = MARKER.encode()

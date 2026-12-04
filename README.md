@@ -113,6 +113,9 @@ normalized inventories, reviews the build-input boundary, inspects the image
 configuration/history/layers and bundled metadata, and runs Betterleaks with
 network access disabled. It rejects incomplete scans, unexpected diagnostics,
 unknown findings, and unreviewed build-boundary changes without printing matches.
+The scanner tests compare the production scanner's rule hashes with the reviewed
+baseline using both supported scanner configurations; they do not approve new
+findings.
 Only after all checks pass does it create a normalized OCI archive and safe
 digest evidence. The archive must contain one Linux amd64 image and its bundled
 SPDX and provenance attestations; unsupported or additional metadata blocks.
@@ -147,11 +150,13 @@ docker pull ghcr.io/betterleaks/betterleaks@sha256:3ed325d48423f229c09338dc9ffc6
 The evidence binds the source and normalized archive digests, OCI index,
 normalized SBOM, every referenced artifact digest, scanner version/results, and
 reviewed build-input hashes. On failure, publication is blocked and outputs are
-not created; investigate findings privately, remove the source of any leak,
-rebuild, and rerun. The accepted archive was round-tripped through a private
-loopback registry using Skopeo with digest preservation, and all 16 referenced
-artifact digests matched. This rehearsal does not exercise GHCR or authorize
-publication.
+not created. Fixed stage and failure-category messages provide context without
+printing matches, raw scanner reports, metadata values, or local paths;
+unclassified validation errors receive a generic message. Investigate findings
+privately, remove the source of any leak, rebuild, and rerun. The accepted
+archive was round-tripped through a private loopback registry using Skopeo
+with digest preservation, and all 16 referenced artifact digests matched.
+This rehearsal does not exercise GHCR or authorize publication.
 
 The [build-input baseline](scripts/privacy/reviewed_build_inputs.json) detects
 changes to the reviewed Dockerfile structure and allowlist. Pinned version tags
@@ -194,9 +199,9 @@ Linux/amd64 OCI candidate with provenance and an SBOM; and runs the privacy
 gate. Pull-request CI has no registry write permission. The release workflow
 keeps validation and publication in separate jobs, and the publication job
 can consume only the candidate archive and digest evidence produced by the
-successful gate. Dependabot pull requests also build and inspect a candidate
-without publishing or uploading it; other pull requests run the regular image
-build.
+successful gate. Every pull request reviews the build boundary, checks the
+scanner baseline, and builds and inspects a candidate without publishing or
+uploading it.
 
 Use **Run workflow** (`workflow_dispatch`) for a candidate-only rehearsal from
 the selected branch. It runs the same validation, build, and privacy gate and

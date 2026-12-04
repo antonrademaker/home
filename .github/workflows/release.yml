@@ -46,30 +46,37 @@ jobs:
             exit 1
           fi
           printf 'version_tag=%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Review image build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --requirement scripts/privacy/requirements.txt
+          python -m unittest discover -s tests -p 'test_review_build_inputs.py'
+      - name: Prepare privacy scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json \
+            --output "$RUNNER_TEMP/spdx-schema.json"
+          docker pull "$BETTERLEAKS_TEST_IMAGE"
+      - name: Verify reviewed scanner rule hashes
+        run: PYTHONPATH=tests python -m unittest test_betterleaks_container.BetterleaksContainerTests.test_reviewed_rule_hashes_match_production_scanner_configuration
+      - name: Test privacy tooling
+        run: SPDX_SCHEMA_PATH="$RUNNER_TEMP/spdx-schema.json" python -m unittest discover -s tests -p 'test_*.py'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.13'
       - name: Test application
         run: dotnet test tests/HomeEnergyDashboard.Tests/HomeEnergyDashboard.Tests.csproj --configuration Release
       - name: Test browser support
         run: node --test tests/offline-service-worker.test.cjs tests/reconnect-modal.test.cjs
-      - name: Test privacy tooling
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m pip install --requirement scripts/privacy/requirements.txt
-          curl --fail --silent --show-error --location \
-            https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json \
-            --output "$RUNNER_TEMP/spdx-schema.json"
-          docker pull "$BETTERLEAKS_TEST_IMAGE"
-          export SPDX_SCHEMA_PATH="$RUNNER_TEMP/spdx-schema.json"
-          python -m unittest discover -s tests -p 'test_*.py'
       - name: Build OCI candidate
         shell: bash
         run: |
