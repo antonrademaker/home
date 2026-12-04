@@ -76,9 +76,9 @@ jobs:
           set -euo pipefail
           docker buildx build \
             --platform linux/amd64 \
-            --provenance=mode=max \
+            --provenance=mode=max,version=v1 \
             --sbom=true \
-            --output "type=oci,dest=$RUNNER_TEMP/source.oci.tar" \
+            --output "type=oci,oci-artifact=true,dest=$RUNNER_TEMP/source.oci.tar" \
             .
       - name: Run privacy gate
         shell: bash

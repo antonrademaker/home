@@ -96,6 +96,8 @@ Remove-Variable python
 
 The output path must not already exist. The OCI normalizer accepts an OCI archive
 with one Linux amd64 image and its bundled SPDX and provenance attestations.
+The candidate workflows explicitly request OCI artifact attestations and SLSA v1
+provenance rather than relying on BuildKit driver defaults.
 The scanner tests use synthetic data and disable container networking. They are
 skipped when `BETTERLEAKS_TEST_IMAGE` is unset.
 The [reviewed SBOM findings](scripts/privacy/reviewed_sbom_findings.json) are
