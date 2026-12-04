@@ -98,6 +98,8 @@ The output path must not already exist. The OCI normalizer accepts an OCI archiv
 with one Linux amd64 image and its bundled SPDX and provenance attestations.
 The candidate workflows explicitly request OCI artifact attestations and SLSA v1
 provenance rather than relying on BuildKit driver defaults.
+They use minimal provenance to avoid retaining path-bearing build execution
+details; the gate still inspects all emitted provenance.
 Attestations may use in-toto Statement v0.1 or v1; the provenance predicate
 must use SLSA v1.
 The scanner tests use synthetic data and disable container networking. They are
