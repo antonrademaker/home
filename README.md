@@ -105,7 +105,9 @@ must use SLSA v1.
 The scanner tests use synthetic data and disable container networking. They are
 skipped when `BETTERLEAKS_TEST_IMAGE` is unset.
 The [reviewed SBOM findings](scripts/privacy/reviewed_sbom_findings.json) are
-limited to exact scanner matches in specific CPE references. The integrated
+limited to exact scanner matches in specific CPE references. Scanner
+configuration uses consistent UTF-8 bytes across platforms so reviewed rule
+hashes remain stable. The integrated
 privacy gate normalizes and schema-validates the SBOM, verifies the source and
 normalized inventories, reviews the build-input boundary, inspects the image
 configuration/history/layers and bundled metadata, and runs Betterleaks with
