@@ -201,6 +201,17 @@ def prepare(candidate, validator):
         if (kind not in (SPDX, PROVENANCE) or kind in seen or not isinstance(annotations, dict)
                 or statement.get("_type") != "https://in-toto.io/Statement/v1"
                 or annotations.get("in-toto.io/predicate-type") != kind):
+            print(
+                "[DEBUG-8e71] statement"
+                f" spdx={kind == SPDX}"
+                f" provenance={kind == PROVENANCE}"
+                f" duplicate={isinstance(kind, str) and kind in seen}"
+                f" annotations={isinstance(annotations, dict)}"
+                f" v1={statement.get('_type') == 'https://in-toto.io/Statement/v1'}"
+                f" v01={statement.get('_type') == 'https://in-toto.io/Statement/v0.1'}"
+                f" predicate_matches={isinstance(annotations, dict) and annotations.get('in-toto.io/predicate-type') == kind}",
+                file=sys.stderr,
+            )
             raise NormalizationError("Unexpected attestation")
         if statement.get("subject") != []:
             raise NormalizationError("Unsupported attestation subject")
