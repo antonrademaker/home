@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       Energy__Mode: Synthetic
+      SKOPEO_IMAGE: quay.io/skopeo/stable@sha256:d0d9c22ee28fd0aee10de8b1ee2e2dfb5eab50d0f0b6a2558bd80a6112bb51fd
     steps:
       - uses: actions/checkout@v7
         env:
@@ -40,4 +41,20 @@ jobs:
           docker pull "$BETTERLEAKS_TEST_IMAGE"
           SPDX_SCHEMA_PATH="$RUNNER_TEMP/spdx-schema.json" python -m unittest discover -s tests -p 'test_*.py'
       - name: Build image
+        if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
         run: docker build --platform linux/amd64 --tag home-energy-dashboard:ci .
+      - name: Build OCI candidate for dependency updates
+        if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --platform linux/amd64 \
+            --provenance=mode=max \
+            --sbom=true \
+            --output "type=oci,dest=$RUNNER_TEMP/source.oci.tar" \
+            .
+      - name: Run candidate privacy gate for dependency updates
+        if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+        shell: bash
+        run: bash scripts/privacy/gate_candidate.sh

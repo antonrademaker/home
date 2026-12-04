@@ -1,4 +1,4 @@
 {
   "dockerignore_sha256": "e9a8140d802ffbf81f284e29f7c7c7c859074dc614123c955aab9ed5c5ec50d3",
-  "dockerfile_sha256": "e22b067139d6d5500934a061e99035655c29e85a60c9663e9ad18ed253211f01"
+  "dockerfile_template_sha256": "ede9916c154a4c5298274d5e33b78fa491eeeb14fdb7ee5d6ba09cda464c4cdf"
 }

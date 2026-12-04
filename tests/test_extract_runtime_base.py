@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -46,8 +47,70 @@ class ExtractRuntimeBaseTests(unittest.TestCase):
             self.config_output,
         )
 
+    def source_reference(self):
+        script = Path(__file__).resolve().parents[1] / "scripts" / "privacy" / "base_images.py"
+        return subprocess.run(
+            [sys.executable, str(script), "--dockerfile", str(self.dockerfile)],
+            capture_output=True, text=True, check=False,
+        )
+
+    def test_skopeo_source_uses_pinned_runtime_digest_without_tag(self):
+        self.dockerfile.write_text(
+            f"FROM example.invalid/sdk:1.0@sha256:{'a' * 64} AS build\n"
+            f"FROM registry.invalid:5443/energy/base:11.0@{self.manifest_digest} AS runtime\n",
+            encoding="utf-8",
+        )
+
+        result = self.source_reference()
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(
+            f"docker://registry.invalid:5443/energy/base@{self.manifest_digest}",
+            result.stdout.strip(),
+        )
+
+    def test_skopeo_source_rejects_unpinned_or_ambiguous_bases(self):
+        for contents in (
+            "FROM example.invalid/base:11.0 AS runtime\n",
+            "FROM example.invalid/base@sha256:1234 AS runtime\n",
+            f"FROM example.invalid/base@{self.manifest_digest} AS build\n",
+            f"FROM example.invalid/base@{self.manifest_digest} AS runtime\n" * 2,
+        ):
+            with self.subTest(dockerfile=contents):
+                self.dockerfile.write_text(contents, encoding="utf-8")
+                result = self.source_reference()
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual("", result.stdout)
+
     def test_extracts_flat_digest_named_blob_and_verifies_pinned_manifest(self):
         self.extract()
+
+        self.assertEqual(self.manifest, self.manifest_output.read_bytes())
+        self.assertEqual(self.config, self.config_output.read_bytes())
+
+    def test_extracts_selected_manifest_from_pinned_index(self):
+        index = json.dumps({
+            "schemaVersion": 2,
+            "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
+            "manifests": [{
+                "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+                "digest": self.manifest_digest,
+                "size": len(self.manifest),
+                "platform": {"os": "linux", "architecture": "amd64"},
+            }],
+        }, separators=(",", ":")).encode()
+        reference = self.root / "base-reference.json"
+        reference.write_bytes(index)
+        self.dockerfile.write_text(
+            "FROM synthetic:1.0@sha256:" + hashlib.sha256(index).hexdigest() + " AS runtime\n",
+            encoding="utf-8",
+        )
+
+        with self.assertRaises(NormalizationError):
+            self.extract()
+        extract_runtime_base.extract_runtime_base(
+            self.skopeo_dir, self.dockerfile, self.manifest_output, self.config_output, reference
+        )
 
         self.assertEqual(self.manifest, self.manifest_output.read_bytes())
         self.assertEqual(self.config, self.config_output.read_bytes())

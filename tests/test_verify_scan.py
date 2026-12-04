@@ -124,13 +124,58 @@ class VerifyScanTests(unittest.TestCase):
             "match_fingerprint": "b" * 64,
         }
 
-    def verify(self):
+    def verify(self, reference=None):
         with tarfile.open(self.source, "r:") as source, tarfile.open(self.candidate, "r:") as candidate:
             verify_scan.verify(
                 oci.Candidate(source), oci.Candidate(candidate), self.validator,
                 self.dockerfile, self.base_manifest, self.base_config,
                 inspect_oci.ForbiddenScanner(["SYNTHETIC_FORBIDDEN_12345"]), self.report, self.baseline,
+                reference,
             )
+
+    def test_attributes_base_findings_through_pinned_index(self):
+        manifest = self.base_manifest.read_bytes()
+        index = oci.encode({
+            "schemaVersion": 2,
+            "mediaType": oci.INDEX,
+            "manifests": [{
+                "mediaType": oci.MANIFEST,
+                "digest": "sha256:" + hashlib.sha256(manifest).hexdigest(),
+                "size": len(manifest),
+                "platform": {"os": "linux", "architecture": "amd64"},
+            }],
+        })
+        reference = self.base_manifest.with_name("reference.json")
+        reference.write_bytes(index)
+        self.dockerfile.write_text(
+            "FROM synthetic@sha256:" + hashlib.sha256(index).hexdigest() + " AS runtime\n",
+            encoding="utf-8",
+        )
+
+        with self.assertRaises(oci.NormalizationError):
+            self.verify()
+        self.verify(reference)
+        self.report["scan"]["betterleaks_version"] = betterleaks_scan.VERSION
+        self.baseline["scanner_version"] = betterleaks_scan.VERSION
+        with patch.object(betterleaks_scan, "scan_archive", return_value=self.report):
+            verify_scan.scan_and_verify(
+                self.source, self.candidate, self.validator, self.dockerfile,
+                self.base_manifest, self.base_config,
+                inspect_oci.ForbiddenScanner(["SYNTHETIC_FORBIDDEN_12345"]), self.baseline,
+                ["SYNTHETIC_FORBIDDEN_12345"], "podman", reference,
+            )
+        reference.write_bytes(index + b" ")
+        with self.assertRaises(oci.NormalizationError):
+            self.verify(reference)
+        with patch.object(betterleaks_scan, "scan_archive") as scan:
+            with self.assertRaises(oci.NormalizationError):
+                verify_scan.scan_and_verify(
+                    self.source, self.candidate, self.validator, self.dockerfile,
+                    self.base_manifest, self.base_config,
+                    inspect_oci.ForbiddenScanner(["SYNTHETIC_FORBIDDEN_12345"]), self.baseline,
+                    ["SYNTHETIC_FORBIDDEN_12345"], "podman", reference,
+                )
+            scan.assert_not_called()
 
     def test_accepts_only_a_finding_bound_to_a_verified_base_layer(self):
         self.verify()

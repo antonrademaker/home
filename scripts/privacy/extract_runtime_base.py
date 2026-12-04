@@ -31,11 +31,12 @@ def publish_pair(manifest_source, config_source, manifest_output, config_output)
         raise NormalizationError("Runtime base metadata output unavailable") from None
 
 
-def extract_runtime_base(skopeo_dir, dockerfile, manifest_output, config_output):
+def extract_runtime_base(skopeo_dir, dockerfile, manifest_output, config_output, reference_path=None):
     skopeo_dir = Path(skopeo_dir)
     dockerfile = Path(dockerfile)
     manifest_output = Path(manifest_output)
     config_output = Path(config_output)
+    reference_path = Path(reference_path) if reference_path is not None else None
     if (manifest_output.resolve() == config_output.resolve()
             or manifest_output.exists() or config_output.exists()):
         raise NormalizationError("Runtime base metadata output paths are invalid")
@@ -80,7 +81,7 @@ def extract_runtime_base(skopeo_dir, dockerfile, manifest_output, config_output)
             staged_config = temporary / "config.json"
             staged_manifest.write_bytes(raw_manifest)
             staged_config.write_bytes(raw_config)
-            inspect_oci.trusted_base(dockerfile, staged_manifest, staged_config)
+            inspect_oci.trusted_base(dockerfile, staged_manifest, staged_config, reference_path)
             publish_pair(
                 staged_manifest, staged_config, manifest_output, config_output
             )
@@ -96,6 +97,7 @@ def main():
     parser.add_argument("--dockerfile", type=Path, required=True)
     parser.add_argument("--manifest-output", type=Path, required=True)
     parser.add_argument("--config-output", type=Path, required=True)
+    parser.add_argument("--base-reference", type=Path)
     args = parser.parse_args()
     try:
         extract_runtime_base(
@@ -103,6 +105,7 @@ def main():
             args.dockerfile,
             args.manifest_output,
             args.config_output,
+            args.base_reference,
         )
     except NormalizationError:
         print("Runtime base metadata verification failed.", file=sys.stderr)

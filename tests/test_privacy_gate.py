@@ -40,8 +40,12 @@ class PrivacyGateTests(unittest.TestCase):
         self.privacy.mkdir()
         reviewed = {
             "dockerignore_sha256": sha256(dockerignore),
-            "dockerfile_sha256": sha256(dockerfile),
+            "dockerfile_template_sha256": sha256(
+                b"FROM synthetic@sha256:" + b"0" * 64 + b" AS runtime\nCOPY src/app.cs /app/\n"
+            ),
         }
+        self.reviewed = reviewed
+        self.dockerfile = dockerfile
         (self.privacy / "reviewed_build_inputs.json").write_text(
             json.dumps(reviewed), encoding="utf-8"
         )
@@ -105,6 +109,11 @@ class PrivacyGateTests(unittest.TestCase):
         self.assertEqual(
             verify_scan.candidate_artifacts(self.output)[2], evidence["artifact_digests"]
         )
+        self.assertEqual(sha256(self.dockerfile), evidence["build_inputs"]["dockerfile_sha256"])
+        self.assertEqual(
+            self.reviewed["dockerfile_template_sha256"],
+            evidence["build_inputs"]["dockerfile_template_sha256"],
+        )
         self.assertNotIn(str(self.root), self.evidence.read_text(encoding="utf-8"))
 
     def test_scan_failure_leaves_no_candidate_or_evidence(self):
@@ -118,6 +127,16 @@ class PrivacyGateTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertFalse(self.evidence.exists())
 
+    def test_passes_runtime_index_reference_to_scanner(self):
+        reference = self.root / "runtime-index.json"
+        patches = self.gate_patches(self.synthetic_scan_result)
+        with patches[0], patches[1], patches[2] as scan:
+            privacy_gate.run_gate(
+                self.source, self.schema, self.repo / "Dockerfile", self.base_manifest,
+                self.base_config, self.repo, self.output, self.evidence, "podman", reference,
+            )
+        self.assertEqual(reference, scan.call_args.args[-1])
+
     def test_build_boundary_drift_blocks_before_scanning(self):
         (self.repo / "Dockerfile").write_bytes(
             (self.repo / "Dockerfile").read_bytes() + b"# unreviewed\n"
@@ -126,6 +145,20 @@ class PrivacyGateTests(unittest.TestCase):
         with patches[0], patches[1], patches[2] as scan:
             with self.assertRaisesRegex(NormalizationError, "requires review"):
                 self.run_gate()
+            scan.assert_not_called()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.evidence.exists())
+
+    def test_rejects_dockerfile_other_than_reviewed_boundary(self):
+        other = self.root / "other-Dockerfile"
+        other.write_bytes(self.dockerfile.replace(b"a" * 64, b"b" * 64))
+        patches = self.gate_patches(self.synthetic_scan_result)
+        with patches[0], patches[1], patches[2] as scan:
+            with self.assertRaisesRegex(NormalizationError, "Dockerfile.*reviewed"):
+                privacy_gate.run_gate(
+                    self.source, self.schema, other, self.base_manifest, self.base_config,
+                    self.repo, self.output, self.evidence, "podman",
+                )
             scan.assert_not_called()
         self.assertFalse(self.output.exists())
         self.assertFalse(self.evidence.exists())

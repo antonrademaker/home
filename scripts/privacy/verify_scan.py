@@ -68,7 +68,8 @@ def exception_config(config):
 
 
 def scan_and_verify(source_path, candidate_path, validator, dockerfile, base_manifest_path,
-                    base_config_path, scanner, baseline, forbidden_values, runtime):
+                    base_config_path, scanner, baseline, forbidden_values, runtime,
+                    base_reference_path=None):
     """Run and attribute a scan of one staged archive; this is not a release gate."""
     try:
         with tempfile.TemporaryDirectory(prefix="image-privacy-") as directory:
@@ -77,7 +78,7 @@ def scan_and_verify(source_path, candidate_path, validator, dockerfile, base_man
             digest = betterleaks_scan.file_digest(staged)
             extracted = Path(directory) / "base.bin"
             base_manifest, base_config = inspect_oci.trusted_base(
-                dockerfile, base_manifest_path, base_config_path
+                dockerfile, base_manifest_path, base_config_path, base_reference_path
             )
             with tarfile.open(source_path, "r:") as source, tarfile.open(staged, "r:") as candidate:
                 original, normalized = Candidate(source), Candidate(candidate)
@@ -93,6 +94,7 @@ def scan_and_verify(source_path, candidate_path, validator, dockerfile, base_man
                 assessment = verify(
                     Candidate(source), Candidate(candidate), validator,
                     dockerfile, base_manifest_path, base_config_path, scanner, report, baseline,
+                    base_reference_path,
                 )
             if betterleaks_scan.file_digest(staged) != digest:
                 raise NormalizationError("Candidate changed during inspection")
@@ -134,9 +136,9 @@ def candidate_artifacts(path):
 
 
 def verify(source, candidate, validator, dockerfile, base_manifest_path, base_config_path,
-           scanner, report, baseline):
+           scanner, report, baseline, base_reference_path=None):
     base_manifest, base_config = inspect_oci.trusted_base(
-        dockerfile, base_manifest_path, base_config_path
+        dockerfile, base_manifest_path, base_config_path, base_reference_path
     )
     inspect_oci.inspect(source, candidate, validator, base_manifest, base_config, scanner)
 
