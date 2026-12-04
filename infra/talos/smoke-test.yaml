@@ -1,0 +1,92 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hosting-smoke
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: hosting-smoke
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: hosting-smoke}
+  template:
+    metadata:
+      labels: {app: hosting-smoke}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: hashicorp/http-echo:1.0.0
+          args: ["-listen=:5678", "-text=hosting-smoke-ok"]
+          ports:
+            - containerPort: 5678
+          readinessProbe:
+            httpGet: {path: /, port: 5678}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: hosting-smoke
+spec:
+  selector: {app: hosting-smoke}
+  ports:
+    - port: 80
+      targetPort: 5678
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: hosting-smoke
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: smoke.example.test
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port: {number: 80}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe
+  namespace: hosting-smoke
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: probe
+      image: busybox:1.37.0
+      command: [sh, -c, "sleep 3600"]
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+        limits: {cpu: 100m, memory: 32Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: [ALL]}

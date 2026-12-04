@@ -38,3 +38,18 @@ The image SHALL contain only generic code and synthetic defaults; household-spec
 #### Scenario: Image is built without household access
 - **WHEN** an image is built from a clean checkout
 - **THEN** the build completes without household credentials, household network access, or household-specific defaults
+
+### Requirement: The built image SHALL be exercised through its lifecycle
+Image validation SHALL exercise synthetic startup, both health endpoints, required real-mode configuration validation, graceful shutdown, and restart without household access or credentials.
+
+#### Scenario: Synthetic image starts and reports health
+- **WHEN** the built image starts with synthetic configuration
+- **THEN** the application starts and its `/health/live` and `/health/sources` endpoints respond successfully
+
+#### Scenario: Required real-mode configuration is invalid
+- **WHEN** the built image starts in real-data mode with invalid or missing required runtime settings
+- **THEN** startup fails without contacting a household service
+
+#### Scenario: Image is restarted after graceful shutdown
+- **WHEN** the running image is gracefully stopped and restarted with valid synthetic configuration
+- **THEN** the application starts again and its health endpoints respond successfully

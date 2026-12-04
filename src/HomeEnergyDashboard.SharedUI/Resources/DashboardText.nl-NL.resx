@@ -7,6 +7,16 @@
   <data name="DashboardTitle" xml:space="preserve"><value>Energiemonitor</value></data>
   <data name="BrandTitle" xml:space="preserve"><value>Thuis</value></data>
   <data name="DashboardIntro" xml:space="preserve"><value>Actuele metingen en gepubliceerde elektriciteitsprijzen</value></data>
+  <data name="DisconnectedTitle" xml:space="preserve"><value>Dashboard niet verbonden</value></data>
+  <data name="DisconnectedReadings" xml:space="preserve"><value>De verbinding met de server is verbroken. De metingen zijn niet meer actueel.</value></data>
+  <data name="Reconnecting" xml:space="preserve"><value>Verbinding herstellen...</value></data>
+  <data name="ReconnectRetryIn" xml:space="preserve"><value>Opnieuw proberen over</value></data>
+  <data name="ReconnectSeconds" xml:space="preserve"><value>seconden.</value></data>
+  <data name="ReconnectFailed" xml:space="preserve"><value>Verbinding herstellen is mislukt. Controleer je verbinding en probeer opnieuw.</value></data>
+  <data name="ReconnectRetry" xml:space="preserve"><value>Opnieuw proberen</value></data>
+  <data name="SessionPaused" xml:space="preserve"><value>De server heeft de sessie gepauzeerd.</value></data>
+  <data name="ResumeFailed" xml:space="preserve"><value>De sessie hervatten is mislukt. Probeer opnieuw.</value></data>
+  <data name="Resume" xml:space="preserve"><value>Hervatten</value></data>
   <data name="SolarProduction" xml:space="preserve"><value>Zonneproductie</value></data>
   <data name="SolarForecast" xml:space="preserve"><value>Zonneverwachting</value></data>
   <data name="Tomorrow" xml:space="preserve"><value>Morgen</value></data>

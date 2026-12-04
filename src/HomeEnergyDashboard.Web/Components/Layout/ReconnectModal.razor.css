@@ -1,6 +1,7 @@
 .components-reconnect-first-attempt-visible,
 .components-reconnect-repeated-attempt-visible,
 .components-reconnect-failed-visible,
+.components-reconnect-retry-visible,
 .components-pause-visible,
 .components-resume-failed-visible,
 .components-rejoining-animation {
@@ -8,21 +9,27 @@
 }
 
 #components-reconnect-modal.components-reconnect-show .components-reconnect-first-attempt-visible,
+#components-reconnect-modal.components-reconnect-show .components-reconnect-retry-visible,
 #components-reconnect-modal.components-reconnect-show .components-rejoining-animation,
 #components-reconnect-modal.components-reconnect-paused .components-pause-visible,
 #components-reconnect-modal.components-reconnect-resume-failed .components-resume-failed-visible,
 #components-reconnect-modal.components-reconnect-retrying,
 #components-reconnect-modal.components-reconnect-retrying .components-reconnect-repeated-attempt-visible,
+#components-reconnect-modal.components-reconnect-retrying .components-reconnect-retry-visible,
 #components-reconnect-modal.components-reconnect-retrying .components-rejoining-animation,
 #components-reconnect-modal.components-reconnect-failed,
 #components-reconnect-modal.components-reconnect-failed .components-reconnect-failed-visible {
     display: block;
 }
 
+#components-reconnect-modal.components-reconnect-failed .components-reconnect-retry-visible {
+    display: block;
+}
 
 #components-reconnect-modal {
-    background-color: white;
-    width: 20rem;
+    background-color: #182527;
+    color: #e8f0ed;
+    width: min(25rem, calc(100% - 2rem));
     margin: 20vh auto;
     padding: 2rem;
     border: 0;
@@ -38,7 +45,7 @@
 }
 
 #components-reconnect-modal::backdrop {
-    background-color: rgba(0, 0, 0, 0.4);
+    background-color: rgba(0, 0, 0, 0.85);
     animation: components-reconnect-modal-fadeInOpacity 0.5s ease-in-out;
     opacity: 1;
 }
@@ -85,21 +92,30 @@
     text-align: center;
 }
 
+#components-reconnect-modal h2 {
+    text-align: center;
+}
+
 #components-reconnect-modal button {
     border: 0;
-    background-color: #6b9ed2;
-    color: white;
-    padding: 4px 24px;
+    background-color: #76d6bc;
+    color: #101a1c;
+    padding: .65rem 1.25rem;
     border-radius: 4px;
 }
 
     #components-reconnect-modal button:hover {
-        background-color: #3b6ea2;
+        background-color: #b6e783;
     }
 
     #components-reconnect-modal button:active {
-        background-color: #6b9ed2;
+        background-color: #76d6bc;
     }
+
+#components-reconnect-modal button:focus-visible {
+    outline: 3px solid #b6e783;
+    outline-offset: 3px;
+}
 
 .components-rejoining-animation {
     position: relative;

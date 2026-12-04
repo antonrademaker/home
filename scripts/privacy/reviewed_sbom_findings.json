@@ -1,0 +1,47 @@
+{
+  "scanner_version": "2.0.0-rc.16",
+  "approved": [
+    {
+      "rule": "generic-password",
+      "rule_hash": "8ea40f26ae054e6981d8b5160c8d0cd358a978c99bc5bfbe62c4c447cb8977d3",
+      "reference_sha256": "0b7a0a79c2b0fe554562e364b26419c9d2f802e86564770f4c51a7a0e2c44053",
+      "match_fingerprint": "d9bd89a8de22d2f6ed52545f618739c84f8221ebcf1a502a5ef8d2917e5e52da"
+    },
+    {
+      "rule": "generic-password",
+      "rule_hash": "8ea40f26ae054e6981d8b5160c8d0cd358a978c99bc5bfbe62c4c447cb8977d3",
+      "reference_sha256": "0bf6577c134b4d11afd0bb6859cb454dbd51a6ddb927689c4343a34ff80f3d7a",
+      "match_fingerprint": "5b6b7b329092ebc9decf2b6ba8065de82f64bd4068c84407817384f6ebfd0481"
+    },
+    {
+      "rule": "generic-password",
+      "rule_hash": "8ea40f26ae054e6981d8b5160c8d0cd358a978c99bc5bfbe62c4c447cb8977d3",
+      "reference_sha256": "40fae46cb9d608d3b0d4bfaf4ff5a15bb9766792e9993bef427ceb478814e3c3",
+      "match_fingerprint": "d9bd89a8de22d2f6ed52545f618739c84f8221ebcf1a502a5ef8d2917e5e52da"
+    },
+    {
+      "rule": "generic-password",
+      "rule_hash": "8ea40f26ae054e6981d8b5160c8d0cd358a978c99bc5bfbe62c4c447cb8977d3",
+      "reference_sha256": "737230961470cc0e52c42828b7954df4cb532eb785f987b7a8df705b0492ae56",
+      "match_fingerprint": "0b0f8dc70137c2d355cae122db769ef7ca0953dfff515bd1158a1f578920a9e8"
+    },
+    {
+      "rule": "generic-password",
+      "rule_hash": "8ea40f26ae054e6981d8b5160c8d0cd358a978c99bc5bfbe62c4c447cb8977d3",
+      "reference_sha256": "96eec7a01220f2b16e6946cdf7cc7e595114279fc3c34ad7b813373c2ad9d4ed",
+      "match_fingerprint": "5b6b7b329092ebc9decf2b6ba8065de82f64bd4068c84407817384f6ebfd0481"
+    },
+    {
+      "rule": "generic-password",
+      "rule_hash": "8ea40f26ae054e6981d8b5160c8d0cd358a978c99bc5bfbe62c4c447cb8977d3",
+      "reference_sha256": "c60db434afd93632c9c7df28f1781e747801c89c5c1044ee77274a8d30ca75b9",
+      "match_fingerprint": "ee489bb0bec5174f36d46a46344fb959a69b02c975c211455120465f52411a5c"
+    },
+    {
+      "rule": "generic-password",
+      "rule_hash": "8ea40f26ae054e6981d8b5160c8d0cd358a978c99bc5bfbe62c4c447cb8977d3",
+      "reference_sha256": "cd41830eb44ff4cf416198a9f9cbf9caa2ad6048ecc90294c74b2dd2bd27ee09",
+      "match_fingerprint": "0b0f8dc70137c2d355cae122db769ef7ca0953dfff515bd1158a1f578920a9e8"
+    }
+  ]
+}

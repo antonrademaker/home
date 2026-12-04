@@ -7,6 +7,16 @@
   <data name="DashboardTitle" xml:space="preserve"><value>Home energy dashboard</value></data>
   <data name="BrandTitle" xml:space="preserve"><value>Thuis</value></data>
   <data name="DashboardIntro" xml:space="preserve"><value>Current readings and published electricity prices</value></data>
+  <data name="DisconnectedTitle" xml:space="preserve"><value>Dashboard disconnected</value></data>
+  <data name="DisconnectedReadings" xml:space="preserve"><value>The server connection was lost. Readings are no longer live.</value></data>
+  <data name="Reconnecting" xml:space="preserve"><value>Trying to reconnect...</value></data>
+  <data name="ReconnectRetryIn" xml:space="preserve"><value>Trying again in</value></data>
+  <data name="ReconnectSeconds" xml:space="preserve"><value>seconds.</value></data>
+  <data name="ReconnectFailed" xml:space="preserve"><value>Could not reconnect. Check your connection and try again.</value></data>
+  <data name="ReconnectRetry" xml:space="preserve"><value>Try again</value></data>
+  <data name="SessionPaused" xml:space="preserve"><value>The server paused the session.</value></data>
+  <data name="ResumeFailed" xml:space="preserve"><value>Could not resume the session. Try again.</value></data>
+  <data name="Resume" xml:space="preserve"><value>Resume</value></data>
   <data name="SolarProduction" xml:space="preserve"><value>Solar production</value></data>
   <data name="SolarForecast" xml:space="preserve"><value>Solar forecast</value></data>
   <data name="Tomorrow" xml:space="preserve"><value>Tomorrow</value></data>

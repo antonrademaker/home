@@ -1,0 +1,241 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      version_tag: ${{ steps.release.outputs.version_tag }}
+    env:
+      Energy__Mode: Synthetic
+      BETTERLEAKS_TEST_IMAGE: ghcr.io/betterleaks/betterleaks@sha256:3ed325d48423f229c09338dc9ffc6ab6c2c5606d13bb1a67400aef44da3683e4
+      SKOPEO_IMAGE: quay.io/skopeo/stable@sha256:d0d9c22ee28fd0aee10de8b1ee2e2dfb5eab50d0f0b6a2558bd80a6112bb51fd
+      RUNTIME_BASE_IMAGE: docker://mcr.microsoft.com/dotnet/aspnet:11.0@sha256:3723d866fb35d0169bb7725184bd20cffe7dc90f0a20c24669db0086b53fbabc
+      PUBLIC_RELEASES_ENABLED: ${{ vars.PUBLIC_RELEASES_ENABLED }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Validate release tag or select candidate-only mode
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            printf 'version_tag=\n' >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch runs candidate-only validation."
+            exit 0
+          fi
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Release tags must use vMAJOR.MINOR.PATCH with no leading zeroes." >&2
+            exit 1
+          fi
+          printf 'version_tag=%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: '3.13'
+      - name: Test application
+        run: dotnet test tests/HomeEnergyDashboard.Tests/HomeEnergyDashboard.Tests.csproj --configuration Release
+      - name: Test browser support
+        run: node --test tests/offline-service-worker.test.cjs tests/reconnect-modal.test.cjs
+      - name: Test privacy tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --requirement scripts/privacy/requirements.txt
+          curl --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json \
+            --output "$RUNNER_TEMP/spdx-schema.json"
+          docker pull "$BETTERLEAKS_TEST_IMAGE"
+          export SPDX_SCHEMA_PATH="$RUNNER_TEMP/spdx-schema.json"
+          python -m unittest discover -s tests -p 'test_*.py'
+      - name: Build OCI candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --platform linux/amd64 \
+            --provenance=mode=max \
+            --sbom=true \
+            --output "type=oci,dest=$RUNNER_TEMP/source.oci.tar" \
+            .
+      - name: Download pinned runtime base metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --volume "$RUNNER_TEMP:/tmp/work" \
+            "$SKOPEO_IMAGE" \
+            copy --preserve-digests \
+            "$RUNTIME_BASE_IMAGE" \
+            dir:/tmp/work/runtime-base
+          python scripts/privacy/extract_runtime_base.py \
+            --skopeo-dir "$RUNNER_TEMP/runtime-base" \
+            --dockerfile Dockerfile \
+            --manifest-output "$RUNNER_TEMP/runtime-base-manifest.json" \
+            --config-output "$RUNNER_TEMP/runtime-base-config.json"
+      - name: Run privacy gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/privacy/privacy_gate.py \
+            --source "$RUNNER_TEMP/source.oci.tar" \
+            --schema "$RUNNER_TEMP/spdx-schema.json" \
+            --dockerfile Dockerfile \
+            --base-manifest "$RUNNER_TEMP/runtime-base-manifest.json" \
+            --base-config "$RUNNER_TEMP/runtime-base-config.json" \
+            --repo-root . \
+            --output "$RUNNER_TEMP/normalized-candidate.oci.tar" \
+            --evidence "$RUNNER_TEMP/privacy-evidence.json" \
+            --runtime docker
+      - name: Upload accepted OCI candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: accepted-release-candidate
+          path: |
+            ${{ runner.temp }}/normalized-candidate.oci.tar
+            ${{ runner.temp }}/privacy-evidence.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Report publication remains disabled
+        if: ${{ github.event_name == 'workflow_dispatch' || vars.PUBLIC_RELEASES_ENABLED != 'true' }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "Candidate-only manual run completed; publication is not eligible."
+          else
+            echo "Privacy validation passed; public publication remains disabled pending the production rehearsal."
+          fi
+
+  publish:
+    needs: validate
+    if: ${{ github.event_name == 'push' && needs.validate.result == 'success' && vars.PUBLIC_RELEASES_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/home-energy-dashboard
+      SKOPEO_IMAGE: quay.io/skopeo/stable@sha256:d0d9c22ee28fd0aee10de8b1ee2e2dfb5eab50d0f0b6a2558bd80a6112bb51fd
+      VERSION_TAG: ${{ needs.validate.outputs.version_tag }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accepted-release-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Verify accepted candidate evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/candidate/normalized-candidate.oci.tar" \
+            "$RUNNER_TEMP/candidate/privacy-evidence.json" <<'PY'
+          import hashlib
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          candidate, evidence_path = map(Path, sys.argv[1:])
+          try:
+              evidence = json.loads(evidence_path.read_bytes())
+              actual = "sha256:" + hashlib.sha256(candidate.read_bytes()).hexdigest()
+              index = evidence["index_digest"]
+              sbom = evidence["sbom_digest"]
+              artifacts = evidence["artifact_digests"]
+              valid = (
+                  evidence["schema_version"] == 1
+                  and evidence["candidate_archive_digest"] == actual
+                  and re.fullmatch(r"sha256:[0-9a-f]{64}", index)
+                  and re.fullmatch(r"sha256:[0-9a-f]{64}", sbom)
+                  and sbom in artifacts
+                  and isinstance(artifacts, list)
+                  and all(re.fullmatch(r"sha256:[0-9a-f]{64}", item) for item in artifacts)
+              )
+          except (OSError, ValueError, KeyError, TypeError):
+              valid = False
+          if not valid:
+              raise SystemExit("Accepted candidate evidence is invalid; publication is blocked.")
+          PY
+      - name: Publish inspected OCI index
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker run --rm -i \
+            --volume "$RUNNER_TEMP:/tmp/work" \
+            "$SKOPEO_IMAGE" \
+            login --authfile /tmp/work/auth.json \
+            --username "$GITHUB_ACTOR" \
+            --password-stdin ghcr.io
+          for tag in "$VERSION_TAG" "sha-$GITHUB_SHA"; do
+            docker run --rm \
+              --volume "$RUNNER_TEMP:/tmp/work:ro" \
+              "$SKOPEO_IMAGE" \
+              --authfile /tmp/work/auth.json \
+              copy --all --preserve-digests \
+              oci-archive:/tmp/work/candidate/normalized-candidate.oci.tar \
+              "docker://$IMAGE:$tag"
+          done
+      - name: Verify anonymous publication and all referenced artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '{}' > "$RUNNER_TEMP/anonymous-auth.json"
+          expected_index=$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["index_digest"])' \
+            "$RUNNER_TEMP/candidate/privacy-evidence.json")
+          if [[ ! "$expected_index" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Gate evidence does not contain a valid OCI index digest." >&2
+            exit 1
+          fi
+          for tag in "$VERSION_TAG" "sha-$GITHUB_SHA"; do
+            docker run --rm \
+              --volume "$RUNNER_TEMP:/tmp/work" \
+              "$SKOPEO_IMAGE" \
+              --authfile /tmp/work/anonymous-auth.json \
+              inspect --raw "docker://$IMAGE:$tag" \
+              > "$RUNNER_TEMP/registry-index.json"
+            actual_index="sha256:$(sha256sum "$RUNNER_TEMP/registry-index.json" | cut -d ' ' -f 1)"
+            if [[ "$actual_index" != "$expected_index" ]]; then
+              echo "Published tag does not resolve to the inspected OCI index." >&2
+              exit 1
+            fi
+          done
+          docker run --rm \
+            --volume "$RUNNER_TEMP:/tmp/work" \
+            "$SKOPEO_IMAGE" \
+            --authfile /tmp/work/anonymous-auth.json \
+            copy --all --preserve-digests \
+            "docker://$IMAGE:$VERSION_TAG" \
+            oci-archive:/tmp/work/publication-check.oci.tar
+          docker run --rm \
+            --volume "$RUNNER_TEMP:/tmp/work" \
+            "$SKOPEO_IMAGE" \
+            inspect --raw oci-archive:/tmp/work/publication-check.oci.tar \
+            > "$RUNNER_TEMP/roundtrip-index.json"
+          roundtrip_index="sha256:$(sha256sum "$RUNNER_TEMP/roundtrip-index.json" | cut -d ' ' -f 1)"
+          if [[ "$roundtrip_index" != "$expected_index" ]]; then
+            echo "Published OCI artifacts did not round-trip with the inspected index digest." >&2
+            exit 1
+          fi

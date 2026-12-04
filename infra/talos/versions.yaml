@@ -1,0 +1,14 @@
+# Verified together for this hosting implementation. Review compatibility before upgrades.
+talos: v1.14.7
+kubernetes: v1.37.1
+helm: v4.3.2
+charts:
+  metallb:
+    repository: https://metallb.github.io/metallb
+    version: 0.16.2
+  traefik:
+    repository: https://traefik.github.io/charts
+    version: 43.0.0
+  cert-manager:
+    repository: https://charts.jetstack.io
+    version: v1.21.3
