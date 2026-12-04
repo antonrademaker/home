@@ -18,7 +18,7 @@ Pull-request validation SHALL build and test the application without household c
 - **THEN** CI reports failure and does not publish a release image
 
 ### Requirement: Release publication SHALL require successful validation and privacy inspection
-The release workflow SHALL publish to the public container registry only after required tests and the image privacy gate have passed for the exact candidate image index and its bundled metadata, and any separately attached metadata intended for publication has been independently verified by digest.
+The release workflow SHALL publish to the public container registry only after required tests and the image privacy gate have passed for the exact candidate image index and its bundled metadata, including a schema-valid, complete, privacy-compliant SBOM. Any separately attached metadata intended for publication SHALL be independently verified by digest.
 
 #### Scenario: Candidate image passes all gates
 - **WHEN** the image build, required tests, and privacy gate pass for the candidate
@@ -27,6 +27,21 @@ The release workflow SHALL publish to the public container registry only after r
 #### Scenario: Candidate image has not passed the privacy gate
 - **WHEN** the image has not passed the privacy gate for its exact digest
 - **THEN** the workflow does not publish or promote it
+
+### Requirement: Manual release rehearsals SHALL be candidate-only
+Manually dispatched release validation SHALL NOT publish to a registry, regardless of the public-release setting. The publication job SHALL require a version-tag push event in addition to successful validation and privacy inspection.
+
+#### Scenario: Manual rehearsal passes validation
+- **WHEN** a manually dispatched build, test, and privacy gate succeeds
+- **THEN** the workflow may upload the accepted candidate and its evidence for non-public review but does not publish an image
+
+#### Scenario: Publication is enabled during a manual rehearsal
+- **WHEN** the public-release setting is enabled and a manually dispatched rehearsal succeeds
+- **THEN** the publication job remains ineligible because the event is not a version-tag push
+
+#### Scenario: SBOM changes after privacy validation
+- **WHEN** the SBOM is modified after it has passed schema, inventory, and privacy validation
+- **THEN** publication is blocked until the final SBOM and its containing image index pass validation and privacy inspection
 
 ### Requirement: Releases SHALL use versioned tags and an immutable deployment reference
 Each release SHALL publish versioned release and source-revision tags and identify the inspected image by its immutable digest; deployment guidance SHALL NOT rely on a mutable `latest` tag.

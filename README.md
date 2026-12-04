@@ -70,6 +70,118 @@ The focused service-worker and reconnect tests also run with Node.js:
 node --test tests\offline-service-worker.test.cjs tests\reconnect-modal.test.cjs
 ```
 
+The experimental SPDX 2.3 normalizer can be tested using Python and the official
+SPDX 2.3 JSON schema. It validates the schema's pinned SHA-256 digest and fails
+when it encounters metadata it cannot safely normalize. It removes recognized
+personal contributors. Standalone local source paths are removed only when a
+separate remote download location remains; ambiguous provenance blocks normalization.
+Standalone SBOM normalization rejects source paths embedded in prose. OCI
+normalization can retain recognized image paths when each names a regular file
+in a digest-verified image layer; other ambiguous provenance blocks normalization.
+
+```powershell
+python -m venv "$env:TEMP\home-energy-spdx-venv"
+$python = "$env:TEMP\home-energy-spdx-venv\Scripts\python.exe"
+& $python -m pip install -r scripts\privacy\requirements.txt
+curl.exe -fsSL https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json -o "$env:TEMP\spdx-schema.json"
+$env:SPDX_SCHEMA_PATH = "$env:TEMP\spdx-schema.json"
+$env:BETTERLEAKS_TEST_IMAGE = "ghcr.io/betterleaks/betterleaks@sha256:3ed325d48423f229c09338dc9ffc6ab6c2c5606d13bb1a67400aef44da3683e4"
+docker pull $env:BETTERLEAKS_TEST_IMAGE
+& $python -m unittest discover -s tests -p 'test_*.py'
+& $python scripts\privacy\normalize_spdx.py --source synthetic-spdx.json --schema $env:SPDX_SCHEMA_PATH --output normalized-spdx.json
+& $python scripts\privacy\normalize_oci.py --source synthetic-candidate.tar --schema $env:SPDX_SCHEMA_PATH --output normalized-candidate.tar
+Remove-Item Env:SPDX_SCHEMA_PATH, Env:BETTERLEAKS_TEST_IMAGE
+Remove-Variable python
+```
+
+The output path must not already exist. The OCI normalizer accepts an OCI archive
+with one Linux amd64 image and its bundled SPDX and provenance attestations.
+The scanner tests use synthetic data and disable container networking. They are
+skipped when `BETTERLEAKS_TEST_IMAGE` is unset.
+The [reviewed SBOM findings](scripts/privacy/reviewed_sbom_findings.json) are
+limited to exact scanner matches in specific CPE references. The integrated
+privacy gate normalizes and schema-validates the SBOM, verifies the source and
+normalized inventories, reviews the build-input boundary, inspects the image
+configuration/history/layers and bundled metadata, and runs Betterleaks with
+network access disabled. It rejects incomplete scans, unexpected diagnostics,
+unknown findings, and unreviewed build-boundary changes without printing matches.
+Only after all checks pass does it create a normalized OCI archive and safe
+digest evidence. The archive must contain one Linux amd64 image and its bundled
+SPDX and provenance attestations; unsupported or additional metadata blocks.
+
+Run the gate with a candidate OCI archive, the pinned SPDX schema, and raw
+manifest/config JSON for the exact runtime base referenced by the Dockerfile.
+The gate verifies the base manifest digest against the Dockerfile and the config
+digest against that manifest. Keep the two outputs in a private temporary
+directory on one filesystem; neither output may already exist.
+
+```powershell
+docker pull $env:BETTERLEAKS_TEST_IMAGE
+python scripts\privacy\privacy_gate.py `
+  --source "$env:TEMP\candidate.oci.tar" `
+  --schema $env:SPDX_SCHEMA_PATH `
+  --dockerfile Dockerfile `
+  --base-manifest "$env:TEMP\runtime-base-manifest.json" `
+  --base-config "$env:TEMP\runtime-base-config.json" `
+  --repo-root . `
+  --output "$env:TEMP\normalized-candidate.oci.tar" `
+  --evidence "$env:TEMP\privacy-evidence.json" `
+  --runtime docker
+```
+
+The evidence binds the source and normalized archive digests, OCI index,
+normalized SBOM, every referenced artifact digest, scanner version/results, and
+reviewed build-input hashes. On failure, publication is blocked and outputs are
+not created; investigate findings privately, remove the source of any leak,
+rebuild, and rerun. The accepted archive was round-tripped through a private
+loopback registry using Skopeo with digest preservation, and all 16 referenced
+artifact digests matched. This rehearsal does not exercise GHCR or authorize
+publication.
+
+The [build-input baseline](scripts/privacy/reviewed_build_inputs.json) detects
+changes to the reviewed Dockerfile and allowlist. Review those changes before
+updating the baseline; matching hashes do not replace a privacy review.
+Keep generated SBOMs, candidate archives, and evidence in private temporary
+storage. The offline candidate was round-tripped through a private loopback
+registry, but the normal production build has not yet completed its full
+non-public rehearsal. No public image has been published.
+
+## Versioned releases
+
+The [release workflow](.github/workflows/release.yml) accepts Git tags in the
+`vMAJOR.MINOR.PATCH` format, without leading zeroes (for example, `v1.2.3`).
+For each tag it reruns the .NET, browser, and privacy-tool tests; builds a
+Linux/amd64 OCI candidate with provenance and an SBOM; and runs the privacy
+gate. Pull-request CI has no registry write permission. The release workflow
+keeps validation and publication in separate jobs, and the publication job
+can consume only the candidate archive and digest evidence produced by the
+successful gate.
+
+Use **Run workflow** (`workflow_dispatch`) for a candidate-only rehearsal from
+the selected branch. It runs the same validation, build, and privacy gate and
+uploads the accepted archive and evidence, but cannot publish—even if the
+public-release setting is enabled. Only a version-tag push can make the
+publication job eligible.
+
+Public publication is intentionally disabled by default. Do not set the
+repository Actions variable `PUBLIC_RELEASES_ENABLED` to `true` until the
+production build has completed the non-public release rehearsal and its
+acceptance criteria are verified. Before enabling publication, configure the
+GHCR package as public; the workflow verifies anonymous access and checks that
+the version and full source-revision tags resolve to the inspected OCI index
+digest. It also copies the public index back and verifies that the referenced
+artifacts round-trip. No `latest` tag is published.
+
+Released tags are `vMAJOR.MINOR.PATCH` and `sha-<full-commit-sha>`. Deploy by
+immutable index digest, not by a mutable tag:
+
+```text
+ghcr.io/antonrademaker/home-energy-dashboard@sha256:<inspected-index-digest>
+```
+
+For rollback, redeploy the previous known-good digest. Do not rebuild an older
+release or move a release tag to recover from a bad deployment.
+
 ## Container
 
 Build the Linux amd64 image from the repository root and run it with synthetic data:

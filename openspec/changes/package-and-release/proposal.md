@@ -7,9 +7,9 @@ The project intends to publish a reusable container image and versioned releases
 ## What Changes
 
 - Specify reproducible Linux amd64 image builds with a non-root runtime, targeted build inputs, and runtime-supplied configuration.
-- Require an explicit `.dockerignore` allowlist and image-level privacy checks, including layers, metadata, frontend assets, and attached provenance/SBOM.
+- Require an explicit `.dockerignore` allowlist and image-level privacy checks, including layers, metadata, frontend assets, and attached provenance/SBOM. Inspect all shipped layers, but scope the project's privacy claim to information introduced by this project rather than information already present upstream.
 - Define CI validation and versioned public GHCR releases that publish only the immutable image index and bundled metadata that passed the privacy gate.
-- Require synthetic forbidden-value tests and preserve license notices while keeping personal author/contact details and local paths out of public image metadata.
+- Require synthetic forbidden-value tests and preserve required license notices. The project-generated SBOM may include component identity, versions/package URLs, checksums, license data, and provenance needed for a complete inventory, but must omit personal author/contact details and local paths; publication is blocked if privacy filtering makes the SBOM incomplete or invalid.
 
 ## Capabilities
 

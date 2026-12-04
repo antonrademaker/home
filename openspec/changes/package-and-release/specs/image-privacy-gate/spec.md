@@ -7,25 +7,39 @@ Prevents publication of images or attached metadata that contain secrets or priv
 ## ADDED Requirements
 
 ### Requirement: The gate SHALL inspect all shipped image content and metadata
-Before publication, the gate SHALL inspect every shipped image layer, image configuration and history, labels, frontend assets, and attached provenance or SBOM metadata for credentials, personal configuration, and local paths.
+Before publication, the gate SHALL inspect every shipped image layer, image configuration and history, labels, frontend assets, and attached provenance or SBOM metadata. The project's privacy claim SHALL cover only information introduced by this project; information already present in third-party or base-image layers SHALL NOT be attributed to this project. Project-built layers and project-generated metadata SHALL be checked for credentials, personal configuration, and local paths.
 
-#### Scenario: An image contains a forbidden value in a layer
-- **WHEN** a shipped layer contains a forbidden credential or private configuration value
+#### Scenario: A project-built layer contains a forbidden value
+- **WHEN** a layer built by this project contains a forbidden credential or private configuration value
 - **THEN** the gate fails the image and does not permit publication
 
 #### Scenario: Metadata or frontend assets contain a forbidden value
-- **WHEN** image metadata, frontend assets, provenance, or SBOM contains a forbidden value
+- **WHEN** project-generated image metadata, frontend assets, provenance, or SBOM contains a forbidden value
 - **THEN** the gate fails the image and does not permit publication
 
-### Requirement: Privacy checks SHALL cover more than known secrets
-The gate SHALL review the explicit build-input allowlist and check for personal or household-specific configuration in addition to using secret-detection tools; only deliberately public project or revision identifiers may be allowed in image metadata.
+### Requirement: The gate SHALL review build inputs and detect private configuration
+The gate SHALL review the explicit build-input allowlist and check for personal or household-specific configuration in addition to using secret-detection tools.
 
 #### Scenario: Build-input allowlist changes
 - **WHEN** the set of inputs available to an image build changes
 - **THEN** the allowlist is reviewed as part of the gate before publication can proceed
 
-#### Scenario: Metadata contains a non-public identity or path
-- **WHEN** image metadata contains personal author/contact details or a local machine path
+### Requirement: Generated SBOMs SHALL be privacy-filtered and complete
+The project-generated SBOM SHALL omit personal author/contact details and local machine paths. It SHALL retain component identity, versions/package URLs, checksums, license data/notices, and provenance needed for a complete and valid inventory.
+
+#### Scenario: Generated SBOM contains an upstream personal contact field
+- **WHEN** the upstream component data contains a personal author/contact field or local path
+- **THEN** normalization removes that field from the project-generated SBOM while retaining the component identity, license data, and provenance needed for a complete inventory
+
+#### Scenario: SBOM normalization loses required information
+- **WHEN** the normalized SBOM is invalid, incomplete, or cannot be verified against its source inventory
+- **THEN** the gate blocks publication and reports the failure without printing sensitive values
+
+### Requirement: Image configuration metadata SHALL restrict identities and paths
+Image configuration, history, and labels SHALL contain only deliberately public project or revision identifiers and SHALL exclude personal author/contact details and local machine paths.
+
+#### Scenario: Other generated metadata contains a non-public identity or path
+- **WHEN** project-generated image configuration, history, or labels contain personal author/contact details or a local machine path
 - **THEN** the gate fails unless the value is an explicitly permitted public project or revision identifier
 
 ### Requirement: Synthetic fixtures SHALL prove forbidden-value detection
