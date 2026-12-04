@@ -23,6 +23,8 @@ EMPTY_CONFIG = "application/vnd.oci.empty.v1+json"
 ATTESTATION = "application/vnd.in-toto+json"
 SPDX = "https://spdx.dev/Document"
 PROVENANCE = "https://slsa.dev/provenance/v1"
+STATEMENT_V1 = "https://in-toto.io/Statement/v1"
+STATEMENT_V01 = "https://in-toto.io/Statement/v0.1"
 MAX_JSON_SIZE = 128 * 1024 * 1024
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
@@ -167,11 +169,13 @@ def prepare(candidate, validator):
 
     attestation_manifest = candidate.read_json(attestation, MANIFEST)
     if (attestation_manifest.get("schemaVersion") != 2
-            or attestation_manifest.get("mediaType") != MANIFEST
-            or attestation_manifest.get("artifactType") != "application/vnd.docker.attestation.manifest.v1+json"
-            or attestation_manifest.get("subject") != {
-                key: image[key] for key in ("mediaType", "digest", "size")
-            }):
+            or attestation_manifest.get("mediaType") != MANIFEST):
+        raise NormalizationError("Invalid attestation manifest")
+    if attestation_manifest.get("artifactType") != "application/vnd.docker.attestation.manifest.v1+json":
+        raise NormalizationError("Unsupported attestation artifact type")
+    if attestation_manifest.get("subject") != {
+        key: image[key] for key in ("mediaType", "digest", "size")
+    }:
         raise NormalizationError("Attestation manifest binding is invalid")
     if candidate.read_json(attestation_manifest.get("config", {}), EMPTY_CONFIG) != {}:
         raise NormalizationError("Invalid attestation configuration")
@@ -186,10 +190,17 @@ def prepare(candidate, validator):
         statement = candidate.read_json(descriptor, ATTESTATION)
         kind = statement.get("predicateType")
         annotations = descriptor.get("annotations", {})
-        if (kind not in (SPDX, PROVENANCE) or kind in seen or not isinstance(annotations, dict)
-                or statement.get("_type") != "https://in-toto.io/Statement/v1"
-                or annotations.get("in-toto.io/predicate-type") != kind):
-            raise NormalizationError("Unexpected attestation")
+        statement_type = statement.get("_type")
+        if kind not in (SPDX, PROVENANCE):
+            raise NormalizationError("Unsupported attestation predicate")
+        if kind in seen:
+            raise NormalizationError("Duplicate attestation predicate")
+        if not isinstance(annotations, dict):
+            raise NormalizationError("Invalid attestation annotations")
+        if statement_type not in (STATEMENT_V1, STATEMENT_V01):
+            raise NormalizationError("Unsupported attestation statement type")
+        if annotations.get("in-toto.io/predicate-type") != kind:
+            raise NormalizationError("Attestation predicate annotation mismatch")
         if statement.get("subject") != []:
             raise NormalizationError("Unsupported attestation subject")
         seen.add(kind)

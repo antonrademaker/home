@@ -112,7 +112,7 @@ def _scan(path, runtime, config, *, filesystem):
     with tempfile.TemporaryDirectory(prefix="image-privacy-") as directory:
         root = Path(directory)
         config_path, report_path = root / "scanner.toml", root / "report.json"
-        config_path.write_text(config, encoding="utf-8")
+        config_path.write_bytes(config.encode("utf-8"))
         target = "/tmp/input.bin" if filesystem else "/tmp/input.tar"
         command = ("filesystem", target) if filesystem else ("container", "--archive", target)
         created = run(

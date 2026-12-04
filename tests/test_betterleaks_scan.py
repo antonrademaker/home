@@ -83,6 +83,30 @@ class BetterleaksScanTests(unittest.TestCase):
         self.assertNotIn("start", commands)
         self.assertEqual("rm", commands[-1])
 
+    def test_scanner_configuration_has_identical_bytes_across_line_endings(self):
+        config = "synthetic-rule\nsecond-line\n"
+        captured = []
+        original_write_text = Path.write_text
+
+        def windows_write_text(path, data, encoding=None, errors=None, newline=None):
+            return original_write_text(path, data, encoding=encoding, errors=errors, newline="\r\n")
+
+        def fake_run(runtime, *arguments):
+            if arguments[0] == "create":
+                return subprocess.CompletedProcess(arguments, 0, b"a" * 64 + b"\n", b"")
+            if arguments[0] == "cp" and isinstance(arguments[1], Path) and arguments[1].name == "scanner.toml":
+                captured.append(arguments[1].read_bytes())
+            if arguments[0] == "cp" and str(arguments[1]).endswith(":/tmp/report.json"):
+                arguments[2].write_bytes(b"{}")
+            return subprocess.CompletedProcess(arguments, 0, b"", b"")
+
+        with patch.object(Path, "write_text", windows_write_text), \
+                patch.object(scanner, "run", side_effect=fake_run), \
+                patch.object(scanner, "file_digest", return_value=b"synthetic-digest"), \
+                patch.object(scanner, "validate_result", return_value={}):
+            scanner._scan_archive(Path("synthetic.tar"), "docker", config)
+        self.assertEqual([config.encode("utf-8")], captured)
+
 
 if __name__ == "__main__":
     unittest.main()

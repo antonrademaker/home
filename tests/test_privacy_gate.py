@@ -1,4 +1,6 @@
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -15,7 +17,7 @@ import privacy_gate
 import verify_scan
 from normalize_spdx import NormalizationError
 from test_normalize_oci import create_candidate
-from test_normalize_spdx import FixtureValidator
+from test_normalize_spdx import FixtureValidator, fixture
 
 
 def sha256(data):
@@ -77,6 +79,29 @@ class PrivacyGateTests(unittest.TestCase):
             patch.object(verify_scan, "scan_and_verify", side_effect=scan),
         )
 
+    def run_cli(self, scan, *, schema_error=None):
+        arguments = {
+            "source": self.source,
+            "schema": self.schema,
+            "dockerfile": self.repo / "Dockerfile",
+            "base-manifest": self.base_manifest,
+            "base-config": self.base_config,
+            "repo-root": self.repo,
+            "output": self.output,
+            "evidence": self.evidence,
+        }
+        argv = ["privacy_gate.py"]
+        for name, value in arguments.items():
+            argv.extend(("--" + name, str(value)))
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.object(privacy_gate, "PRIVACY", self.privacy), patch.object(
+            privacy_gate, "load_schema", return_value=FixtureValidator(), side_effect=schema_error
+        ), patch.object(
+            verify_scan, "scan_and_verify", side_effect=scan
+        ), patch.object(sys, "argv", argv), redirect_stdout(stdout), redirect_stderr(stderr):
+            status = privacy_gate.main()
+        return status, stdout.getvalue(), stderr.getvalue()
+
     def synthetic_scan_result(self, _source, candidate, *_args):
         candidate = Path(candidate)
         index_digest, sbom_digest, artifacts = verify_scan.candidate_artifacts(candidate)
@@ -124,6 +149,124 @@ class PrivacyGateTests(unittest.TestCase):
         with patches[0], patches[1], patches[2]:
             with self.assertRaisesRegex(NormalizationError, "Synthetic forbidden value detected"):
                 self.run_gate()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.evidence.exists())
+
+    def test_cli_reports_the_failed_stage_and_safe_scanner_category(self):
+        def fail(*_args):
+            raise NormalizationError("Unapproved scanner finding")
+
+        status, stdout, stderr = self.run_cli(fail)
+
+        self.assertEqual(1, status)
+        self.assertIn("Checking reviewed build inputs", stdout)
+        self.assertIn("Normalizing OCI candidate", stdout)
+        self.assertIn("Inspecting image", stdout)
+        self.assertNotIn("Verifying and recording the candidate", stdout)
+        self.assertIn("unapproved scanner finding", stderr)
+        self.assertIn("publication is blocked", stderr)
+        self.assertNotIn(str(self.root), stdout + stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.evidence.exists())
+
+    def test_cli_reports_private_sbom_metadata_without_disclosing_it(self):
+        private_value = "synthetic-person@example.invalid"
+        sbom = fixture()
+        sbom["packages"][0]["comment"] = private_value
+        create_candidate(self.source, sbom=sbom)
+
+        status, stdout, stderr = self.run_cli(self.synthetic_scan_result)
+
+        self.assertEqual(1, status)
+        self.assertIn("SBOM contains unhandled private metadata", stderr)
+        self.assertIn("publication is blocked", stderr)
+        self.assertNotIn(private_value, stdout + stderr)
+        self.assertNotIn(str(self.root), stdout + stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.evidence.exists())
+
+    def test_cli_reports_successful_stages_without_exposing_paths(self):
+        status, stdout, stderr = self.run_cli(self.synthetic_scan_result)
+
+        self.assertEqual(0, status)
+        self.assertIn("Verifying and recording the candidate", stdout)
+        self.assertIn("Privacy checks completed", stdout)
+        self.assertEqual("", stderr)
+        self.assertNotIn(str(self.root), stdout)
+        self.assertTrue(self.output.exists())
+        self.assertTrue(self.evidence.exists())
+
+    def test_cli_explains_unsupported_oci_artifact_format(self):
+        create_candidate(self.source, attestation_artifact_type=None)
+
+        status, stdout, stderr = self.run_cli(self.synthetic_scan_result)
+
+        self.assertEqual(1, status)
+        self.assertIn("Normalizing OCI candidate", stdout)
+        self.assertNotIn("Inspecting image", stdout)
+        self.assertIn("unsupported OCI attestation artifact", stderr)
+        self.assertIn("publication is blocked", stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.evidence.exists())
+
+    def test_cli_does_not_disclose_unknown_errors_or_extra_arguments(self):
+        sensitive = "SYNTHETIC_PRIVATE_VALUE_9182 " + str(self.root)
+        errors = (
+            NormalizationError(sensitive),
+            NormalizationError("Unapproved scanner finding", sensitive),
+            AttributeError(sensitive),
+            IndexError(sensitive),
+            OverflowError(sensitive),
+            RecursionError(sensitive),
+        )
+        for error in errors:
+            with self.subTest(error_type=type(error).__name__, argument_count=len(error.args)):
+                def fail(*_args):
+                    raise error
+
+                status, stdout, stderr = self.run_cli(fail)
+                self.assertEqual(1, status)
+                self.assertIn("unclassified failure", stderr)
+                self.assertIn("publication is blocked", stderr)
+                self.assertNotIn(sensitive, stdout + stderr)
+                self.assertNotIn(str(self.root), stdout + stderr)
+                self.assertFalse(self.output.exists())
+                self.assertFalse(self.evidence.exists())
+
+    def test_cli_sanitizes_schema_io_failures(self):
+        sensitive = "SYNTHETIC_PRIVATE_VALUE_9182 " + str(self.root)
+
+        status, stdout, stderr = self.run_cli(
+            self.synthetic_scan_result, schema_error=OSError(sensitive)
+        )
+
+        self.assertEqual(1, status)
+        self.assertIn("SPDX schema is unavailable", stderr)
+        self.assertIn("publication is blocked", stderr)
+        self.assertNotIn(sensitive, stdout + stderr)
+        self.assertNotIn(str(self.root), stdout + stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.evidence.exists())
+
+    def test_cli_sanitizes_malformed_image_configuration(self):
+        private_value = "SYNTHETIC_PRIVATE_VALUE_9182"
+        create_candidate(self.source, image_config={"rootfs": private_value, "history": []})
+        scan_and_verify = verify_scan.scan_and_verify
+
+        def inspect(*args):
+            with patch.object(
+                verify_scan.inspect_oci, "trusted_base",
+                return_value=({"layers": []}, {"rootfs": {"diff_ids": []}, "history": []}),
+            ):
+                return scan_and_verify(*args)
+
+        status, stdout, stderr = self.run_cli(inspect)
+
+        self.assertEqual(1, status)
+        self.assertIn("Inspecting image", stdout)
+        self.assertIn("unclassified failure", stderr)
+        self.assertNotIn(private_value, stdout + stderr)
+        self.assertNotIn(str(self.root), stdout + stderr)
         self.assertFalse(self.output.exists())
         self.assertFalse(self.evidence.exists())
 

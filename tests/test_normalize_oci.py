@@ -16,7 +16,9 @@ from test_normalize_spdx import FixtureValidator, fixture
 
 
 def create_candidate(path, *, missing_provenance=False, wrong_subject=False, corrupt=False,
-                     image_config=None, image_layers=None, sbom=None, provenance=None):
+                     image_config=None, image_layers=None, sbom=None, provenance=None,
+                     statement_types=None, statement_subjects=None, statement_annotations=None,
+                     attestation_artifact_type="application/vnd.docker.attestation.manifest.v1+json"):
     blobs = {}
 
     def blob(value, media, **extra):
@@ -43,22 +45,28 @@ def create_candidate(path, *, missing_provenance=False, wrong_subject=False, cor
         if missing_provenance and kind == oci.PROVENANCE:
             continue
         attachments.append(blob({
-            "_type": "https://in-toto.io/Statement/v1",
+            "_type": (statement_types or {}).get(kind, "https://in-toto.io/Statement/v1"),
             "predicateType": kind,
-            "subject": [],
+            "subject": (statement_subjects or {}).get(kind, []),
             "predicate": predicate,
-        }, oci.ATTESTATION, annotations={"in-toto.io/predicate-type": kind}))
+        }, oci.ATTESTATION, annotations=(statement_annotations or {}).get(
+            kind, {"in-toto.io/predicate-type": kind}
+        )))
     subject = {k: image[k] for k in ("mediaType", "digest", "size")}
     if wrong_subject:
         subject["digest"] = "sha256:" + "0" * 64
-    attestation = blob({
+    attestation_manifest = {
         "schemaVersion": 2,
         "mediaType": oci.MANIFEST,
-        "artifactType": "application/vnd.docker.attestation.manifest.v1+json",
         "config": blob({}, oci.EMPTY_CONFIG),
         "subject": subject,
         "layers": attachments,
-    }, oci.MANIFEST, platform={"architecture": "unknown", "os": "unknown"}, annotations={
+    }
+    if attestation_artifact_type is not None:
+        attestation_manifest["artifactType"] = attestation_artifact_type
+    attestation = blob(attestation_manifest, oci.MANIFEST, platform={
+        "architecture": "unknown", "os": "unknown",
+    }, annotations={
         "vnd.docker.reference.type": "attestation-manifest",
         "vnd.docker.reference.digest": image["digest"],
     })
@@ -116,6 +124,68 @@ class NormalizeOciTests(unittest.TestCase):
             self.assertNotIn("supplier", attachments[oci.SPDX][1]["predicate"]["packages"][0])
             self.assertEqual(fixture()["hasExtractedLicensingInfos"],
                              attachments[oci.SPDX][1]["predicate"]["hasExtractedLicensingInfos"])
+
+    def test_normalizes_legacy_statements_without_changing_provenance(self):
+        legacy_type = "https://in-toto.io/Statement/v0.1"
+        with tempfile.TemporaryDirectory() as directory:
+            source, output = Path(directory) / "source.tar", Path(directory) / "output.tar"
+            original_image, original_attachments = create_candidate(
+                source, statement_types={oci.SPDX: legacy_type, oci.PROVENANCE: legacy_type}
+            )
+            with tarfile.open(source, "r:") as archive:
+                candidate = oci.Candidate(archive)
+                layout, index, replacements = oci.prepare(candidate, FixtureValidator())
+                oci.write_candidate(candidate, layout, index, replacements, output)
+            image, manifest, attachments, _ = read_output(output)
+            self.assertEqual(original_image, image)
+            self.assertEqual(image["digest"], manifest["subject"]["digest"])
+            self.assertEqual(legacy_type, attachments[oci.SPDX][1]["_type"])
+            self.assertEqual(legacy_type, attachments[oci.PROVENANCE][1]["_type"])
+            self.assertNotIn("supplier", attachments[oci.SPDX][1]["predicate"]["packages"][0])
+            self.assertEqual(original_attachments[1]["digest"], attachments[oci.PROVENANCE][0]["digest"])
+
+    def test_rejects_unsupported_statement_types(self):
+        for statement_types in (
+            {oci.SPDX: "https://in-toto.io/Statement/v0.2"},
+            {oci.PROVENANCE: "https://in-toto.io/Statement/v0.2"},
+        ):
+            with self.subTest(statement_types=statement_types), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / "source.tar"
+                create_candidate(source, statement_types=statement_types)
+                with tarfile.open(source, "r:") as archive:
+                    with self.assertRaisesRegex(oci.NormalizationError, "Unsupported attestation statement type"):
+                        oci.prepare(oci.Candidate(archive), FixtureValidator())
+
+    def test_distinguishes_unsupported_attestation_formats(self):
+        variants = (
+            ({"attestation_artifact_type": None}, "Unsupported attestation artifact type"),
+            ({
+                "statement_annotations": {
+                    oci.SPDX: {"in-toto.io/predicate-type": oci.PROVENANCE},
+                },
+            }, "Attestation predicate annotation mismatch"),
+        )
+        for variant, reason in variants:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / "source.tar"
+                create_candidate(source, **variant)
+                with tarfile.open(source, "r:") as archive:
+                    with self.assertRaisesRegex(oci.NormalizationError, reason):
+                        oci.prepare(oci.Candidate(archive), FixtureValidator())
+
+    def test_rejects_legacy_statements_with_unbound_subjects(self):
+        legacy_type = "https://in-toto.io/Statement/v0.1"
+        for kind in (oci.SPDX, oci.PROVENANCE):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / "source.tar"
+                create_candidate(
+                    source,
+                    statement_types={oci.SPDX: legacy_type, oci.PROVENANCE: legacy_type},
+                    statement_subjects={kind: [{"name": "unbound"}]},
+                )
+                with tarfile.open(source, "r:") as archive:
+                    with self.assertRaisesRegex(oci.NormalizationError, "Unsupported attestation subject"):
+                        oci.prepare(oci.Candidate(archive), FixtureValidator())
 
     def test_rejects_missing_attestations_bad_binding_and_corrupt_blobs(self):
         for variant in ({"missing_provenance": True}, {"wrong_subject": True}, {"corrupt": True}):
