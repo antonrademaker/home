@@ -103,7 +103,8 @@ details; the gate still inspects all emitted provenance.
 Attestations may use in-toto Statement v0.1 or v1; the provenance predicate
 must use SLSA v1.
 The scanner tests use synthetic data and disable container networking. They are
-skipped when `BETTERLEAKS_TEST_IMAGE` is unset.
+skipped when `BETTERLEAKS_TEST_IMAGE` is unset. The integrated gate test also
+requires `SPDX_SCHEMA_PATH`.
 The [reviewed SBOM findings](scripts/privacy/reviewed_sbom_findings.json) are
 limited to exact scanner matches in specific CPE references. Scanner
 configuration uses consistent UTF-8 bytes across platforms so reviewed rule
@@ -154,9 +155,13 @@ not created. Fixed stage and failure-category messages provide context without
 printing matches, raw scanner reports, metadata values, or local paths;
 unclassified validation errors receive a generic message. Investigate findings
 privately, remove the source of any leak, rebuild, and rerun. The accepted
-archive was round-tripped through a private loopback registry using Skopeo
-with digest preservation, and all 16 referenced artifact digests matched.
-This rehearsal does not exercise GHCR or authorize publication.
+archive from the [production candidate-only rehearsal](https://github.com/antonrademaker/home/actions/runs/47436511174)
+was promoted under two synthetic tags through an isolated private registry.
+Both tags resolved to the inspected index, and all 16 referenced artifact
+digests matched after a round-trip. That candidate predates the addition of the
+project's MIT notice to the image; the revised candidate needs another full
+non-public rehearsal. This did not exercise GHCR or authorize public
+publication.
 
 The [build-input baseline](scripts/privacy/reviewed_build_inputs.json) detects
 changes to the reviewed Dockerfile structure and allowlist. Pinned version tags
@@ -186,9 +191,7 @@ Remove-Variable python
 ```
 
 Keep generated SBOMs, candidate archives, and evidence in private temporary
-storage. The offline candidate was round-tripped through a private loopback
-registry, but the normal production build has not yet completed its full
-non-public rehearsal. No public image has been published.
+storage. Public GHCR promotion remains disabled and unverified.
 
 ## Versioned releases
 
@@ -210,13 +213,13 @@ public-release setting is enabled. Only a version-tag push can make the
 publication job eligible.
 
 Public publication is intentionally disabled by default. Do not set the
-repository Actions variable `PUBLIC_RELEASES_ENABLED` to `true` until the
-production build has completed the non-public release rehearsal and its
-acceptance criteria are verified. Before enabling publication, configure the
-GHCR package as public; the workflow verifies anonymous access and checks that
-the version and full source-revision tags resolve to the inspected OCI index
-digest. It also copies the public index back and verifies that the referenced
-artifacts round-trip. No `latest` tag is published.
+repository Actions variable `PUBLIC_RELEASES_ENABLED` to `true` until the revised
+image completes its non-public rehearsal and publication is explicitly
+authorized. Before enabling publication, configure the GHCR package as public;
+the workflow verifies anonymous access and checks that the version and full
+source-revision tags resolve to the inspected OCI index digest. It also copies
+the public index back and verifies that the referenced artifacts round-trip.
+No `latest` tag is published.
 
 Released tags are `vMAJOR.MINOR.PATCH` and `sha-<full-commit-sha>`. Deploy by
 immutable index digest, not by a mutable tag:
@@ -237,7 +240,7 @@ docker build --platform linux/amd64 --tag home-energy-dashboard:local .
 docker run --rm -p 8080:8080 -e Energy__Mode=Synthetic -e Energy__Scenario=Normal home-energy-dashboard:local
 ```
 
-Open `http://localhost:8080`. Change the synthetic scenario at runtime without rebuilding the image. Runtime settings use the `Energy__` environment-variable prefix; provide household settings through private runtime configuration and credentials through a secret manager, not build arguments or image files. Real-data mode requires the runtime settings described below.
+Open `http://localhost:8080`. Change the synthetic scenario at runtime without rebuilding the image. The image includes the required MIT notice at `/app/LICENSE`. Runtime settings use the `Energy__` environment-variable prefix; provide household settings through private runtime configuration and credentials through a secret manager, not build arguments or image files. On Kubernetes, use private ConfigMaps or mounted configuration for household settings and Kubernetes Secrets for credentials. Real-data mode requires the runtime settings described below.
 
 ## Runtime configuration
 

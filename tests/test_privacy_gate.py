@@ -1,7 +1,9 @@
 from contextlib import redirect_stderr, redirect_stdout
+import copy
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -13,10 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "privacy"))
 sys.path.insert(0, str(ROOT / "tests"))
 import betterleaks_scan
+import normalize_oci as oci
 import privacy_gate
 import verify_scan
 from normalize_spdx import NormalizationError
-from test_normalize_oci import create_candidate
+from test_inspect_oci import LAYER_TYPE, layer
+from test_normalize_oci import create_candidate, read_output
 from test_normalize_spdx import FixtureValidator, fixture
 
 
@@ -151,6 +155,96 @@ class PrivacyGateTests(unittest.TestCase):
                 self.run_gate()
         self.assertFalse(self.output.exists())
         self.assertFalse(self.evidence.exists())
+
+    @unittest.skipUnless(
+        os.environ.get("SPDX_SCHEMA_PATH") and os.environ.get("BETTERLEAKS_TEST_IMAGE"),
+        "SPDX schema and scanner image are required",
+    )
+    def test_complete_gate_normalizes_sbom_and_blocks_project_layer_leaks(self):
+        self.assertEqual(betterleaks_scan.IMAGE, os.environ["BETTERLEAKS_TEST_IMAGE"])
+        schema = Path(os.environ["SPDX_SCHEMA_PATH"])
+        runtime = os.environ.get("BETTERLEAKS_TEST_RUNTIME", "docker")
+        base_layer, base_diff = layer({"base.txt": "synthetic"})
+        base_config = {"rootfs": {"type": "layers", "diff_ids": [base_diff]},
+                       "history": [{"created_by": "base"}]}
+        config_raw = oci.encode(base_config)
+        manifest_raw = oci.encode({
+            "schemaVersion": 2,
+            "config": {"digest": "sha256:" + sha256(config_raw), "size": len(config_raw)},
+            "layers": [{}],
+        })
+        self.base_config.write_bytes(config_raw)
+        self.base_manifest.write_bytes(manifest_raw)
+        (self.repo / "Dockerfile").write_bytes(
+            b"FROM synthetic@sha256:" + sha256(manifest_raw).encode("ascii")
+            + b" AS runtime\nCOPY src/app.cs /app/\n"
+        )
+
+        sbom = fixture()
+        sbom["packages"][0]["downloadLocation"] = "https://example.invalid/component.tar.gz"
+        sbom["packages"][0]["sourceInfo"] = "/home/synthetic/source"
+        sbom["files"] = [{
+            "SPDXID": "SPDXRef-File",
+            "fileName": "usr/share/example/file",
+            "checksums": [{"algorithm": "SHA256", "checksumValue": "b" * 64}],
+            "fileContributors": ["Person: Example Author"],
+        }]
+
+        def candidate(path, content, *, deleted=False):
+            project_layer, project_diff = layer({"app/example.txt": content})
+            layers = [(base_layer, LAYER_TYPE), (project_layer, LAYER_TYPE)]
+            diffs = [base_diff, project_diff]
+            history = [*base_config["history"], {"created_by": "project"}]
+            if deleted:
+                deletion, deletion_diff = layer({"app/.wh.example.txt": ""})
+                layers.append((deletion, LAYER_TYPE))
+                diffs.append(deletion_diff)
+                history.append({"created_by": "delete"})
+            config = {"rootfs": {"type": "layers", "diff_ids": diffs}, "history": history}
+            return create_candidate(path, image_config=config, image_layers=layers, sbom=sbom)
+
+        original_image, original_attachments = candidate(self.source, "synthetic")
+        with patch.object(privacy_gate, "PRIVACY", self.privacy):
+            evidence = privacy_gate.run_gate(
+                self.source, schema, self.repo / "Dockerfile", self.base_manifest,
+                self.base_config, self.repo, self.output, self.evidence, runtime,
+            )
+            image, _, attachments, _ = read_output(self.output)
+            normalized = attachments[oci.SPDX][1]["predicate"]
+            self.assertTrue(privacy_gate.load_schema(schema).is_valid(normalized))
+            self.assertEqual(original_image, image)
+            self.assertEqual(original_attachments[1]["digest"], attachments[oci.PROVENANCE][0]["digest"])
+            expected_sbom = copy.deepcopy(sbom)
+            del expected_sbom["packages"][0]["supplier"]
+            del expected_sbom["packages"][0]["sourceInfo"]
+            expected_sbom["packages"][0]["originator"] = "Organization: Example Project"
+            expected_sbom["creationInfo"]["creators"] = ["Tool: Synthetic Scanner"]
+            del expected_sbom["files"][0]["fileContributors"]
+            self.assertEqual(expected_sbom, normalized)
+            self.assertEqual("sha256:" + sha256(self.output.read_bytes()), evidence["candidate_archive_digest"])
+            self.assertEqual(
+                (evidence["index_digest"], evidence["sbom_digest"], evidence["artifact_digests"]),
+                verify_scan.candidate_artifacts(self.output),
+            )
+
+            token = "ghp_" + sha256(b"synthetic scanner test")[:36]
+            for name, value, deleted, reason in (
+                ("deleted-canary", "SYNTHETIC_FORBIDDEN_12345", True, "Synthetic forbidden value detected"),
+                ("scanner-finding", token, False, "Unapproved scanner finding"),
+            ):
+                with self.subTest(case=name):
+                    source = self.root / (name + "-source.tar")
+                    output = self.root / (name + "-output.tar")
+                    evidence_path = self.root / (name + "-evidence.json")
+                    candidate(source, value, deleted=deleted)
+                    with self.assertRaisesRegex(NormalizationError, reason) as error:
+                        privacy_gate.run_gate(
+                            source, schema, self.repo / "Dockerfile", self.base_manifest,
+                            self.base_config, self.repo, output, evidence_path, runtime,
+                        )
+                    self.assertNotIn(value, str(error.exception))
+                    self.assertFalse(output.exists())
+                    self.assertFalse(evidence_path.exists())
 
     def test_cli_reports_the_failed_stage_and_safe_scanner_category(self):
         def fail(*_args):
