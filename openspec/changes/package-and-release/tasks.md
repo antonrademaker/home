@@ -20,10 +20,10 @@
 ## 3. Versioned release and notices
 
 - [x] 3.1 Add release automation triggered by version tags using a documented version format, and publish version and source-revision tags only after required tests and privacy checks pass; verify pull-request runs cannot publish.
-- [ ] 3.2 Publish only the already-inspected image index and verified metadata, including the final normalized SBOM, to public GHCR using narrowly scoped release permissions; verify published tags resolve to the inspected index digest and all intended artifacts are preserved.
+- [x] 3.2 Publish only the already-inspected image index and verified metadata, including the final normalized SBOM, to public GHCR using narrowly scoped release permissions; verify published tags resolve to the inspected index digest and all intended artifacts are preserved.
 - [x] 3.3 Add and verify the MIT license notices and document release/tag conventions, required checks, immutable-digest deployment, and rollback; ensure project-generated metadata omits personal author/contact details and local paths while the SBOM retains necessary component, license, checksum, and provenance data.
 
 ## 4. End-to-end verification
 
 - [x] 4.1 Rehearse the full build, SBOM normalization, inspection, and release flow in a non-public test mode or staging registry; verify synthetic personal contact fields are removed from the SBOM, forbidden project-generated values block release, the normalized SBOM remains complete and valid, and the accepted index and metadata remain unchanged end to end.
-- [ ] 4.2 Update BUILD-01 through BUILD-07 roadmap checkboxes only after their acceptance criteria are verified, retaining stable IDs and safe evidence; verify no private configuration is added to public docs, source, or image inputs.
+- [x] 4.2 Update BUILD-01 through BUILD-07 roadmap checkboxes only after their acceptance criteria are verified, retaining stable IDs and safe evidence; verify no private configuration is added to public docs, source, or image inputs.
