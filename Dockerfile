@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:ea6d09bb67f2edf18b69a5e94c74f510ef8bf32ffd51cc43898945c7ef622a9c AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS build
 WORKDIR /src
 
 COPY global.json ./
@@ -8,7 +8,7 @@ COPY src/HomeEnergyDashboard.SharedUI/ src/HomeEnergyDashboard.SharedUI/
 COPY src/HomeEnergyDashboard.Web/ src/HomeEnergyDashboard.Web/
 RUN dotnet publish src/HomeEnergyDashboard.Web/HomeEnergyDashboard.Web.csproj --configuration Release --output /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:3723d866fb35d0169bb7725184bd20cffe7dc90f0a20c24669db0086b53fbabc AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:529e320c926237e4e65460db697c580d8f83c0c573bb340e6846a7e8d46cb8bf AS runtime
 WORKDIR /app
 COPY --from=build /app/publish/ ./
 USER $APP_UID
