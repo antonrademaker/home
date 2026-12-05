@@ -35,6 +35,7 @@ public sealed class HomeAssistantSolarTests
         Assert.Null(data.Baselines[0].Hours[0].GeneratedAtUtc);
         Assert.DoesNotContain("private-unrelated", JsonSerializer.Serialize(data));
         Assert.DoesNotContain("synthetic-test-token", JsonSerializer.Serialize(data));
+        Assert.Equal("wss://ha.example/api/websocket", handler.WebSocket.LastUri?.ToString());
 
         var comparison = Assert.Single(SolarComparisonBuilder.Build(data, Now, TimeZoneInfo.Utc));
         Assert.Equal(-0.2m, comparison.ErrorKilowattHours);
@@ -96,6 +97,18 @@ public sealed class HomeAssistantSolarTests
     }
 
     [Fact]
+    public async Task Rejected_websocket_credentials_mark_weather_and_actuals_unavailable()
+    {
+        var data = (SolarAreaData)await CreateSource(new SolarHandler(webSocketToken: "other-token"))
+            .ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        Assert.Contains("SolarWeatherIssue", data.Issues);
+        Assert.Contains("SolarActualIssue", data.Issues);
+        Assert.NotEmpty(data.Forecasts);
+        Assert.Equal(1500m, data.ProductionPower.Value);
+    }
+
+    [Fact]
     public async Task Runtime_configuration_changes_invalidate_cached_solar_details()
     {
         var handler = new SolarHandler();
@@ -132,7 +145,7 @@ public sealed class HomeAssistantSolarTests
         var runtime = new EnergyRuntimeConfiguration(configuration);
         var clock = new FixedTimeProvider();
         return new HomeAssistantEnergyDataSource(
-            new HomeAssistantEntityClient(new HttpClient(handler), runtime, clock), runtime, clock);
+            new HomeAssistantEntityClient(new HttpClient(handler), runtime, clock, handler.WebSocket), runtime, clock);
     }
 
     private sealed class FixedTimeProvider : TimeProvider
@@ -142,9 +155,71 @@ public sealed class HomeAssistantSolarTests
 
     private sealed class SolarHandler(
         bool failWeather = false, bool invalidForecast = false, bool lateBaseline = false,
-        string? invalidPart = null) : HttpMessageHandler
+        string? invalidPart = null, string webSocketToken = "synthetic-test-token") : HttpMessageHandler
     {
         public int Calls { get; private set; }
+
+        public FakeHomeAssistantWebSocket WebSocket { get; } = new(webSocketToken, command =>
+        {
+            switch (command.GetProperty("type").GetString())
+            {
+                case "weather/subscribe_forecast":
+                    Assert.Equal("weather.synthetic", command.GetProperty("entity_id").GetString());
+                    Assert.Equal("hourly", command.GetProperty("forecast_type").GetString());
+                    if (failWeather)
+                    {
+                        return [new { id = 1, type = "result", success = false, error = new { code = "unauthorized" } }];
+                    }
+
+                    return
+                    [
+                        new { id = 1, type = "result", success = true, result = (object?)null },
+                        new
+                        {
+                            id = 1, type = "event",
+                            @event = invalidPart == "weather"
+                                ? (object)new { type = "hourly" }
+                                : new
+                                {
+                                    type = "hourly",
+                                    forecast = new[]
+                                    {
+                                        new { datetime = "2026-12-03T10:00:00Z", temperature = 50m,
+                                            condition = "cloudy", cloud_coverage = 80m, unrelated = "private-unrelated" }
+                                    }
+                                }
+                        }
+                    ];
+                case "recorder/statistics_during_period":
+                    Assert.Equal("sensor.synthetic_energy", command.GetProperty("statistic_ids")[0].GetString());
+                    Assert.Equal("kWh", command.GetProperty("units").GetProperty("energy").GetString());
+                    Assert.Equal("change", command.GetProperty("types")[0].GetString());
+                    if (invalidPart == "statistics")
+                    {
+                        return [new { id = 1, type = "result", success = true,
+                            result = new Dictionary<string, object> { ["sensor.synthetic_energy"] = new { } } }];
+                    }
+
+                    var start = new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.Zero);
+                    var periods = Enumerable.Range(0, 24)
+                        .Select(hour => new
+                        {
+                            start = start.AddHours(hour).ToUnixTimeMilliseconds(),
+                            end = start.AddHours(hour + 1).ToUnixTimeMilliseconds(),
+                            change = hour == 10 ? invalidPart == "negative-statistics" ? -1m : 0.8m : 0m
+                        })
+                        .Append(new
+                        {
+                            start = Now.AddMinutes(-30).ToUnixTimeMilliseconds(),
+                            end = Now.AddMinutes(30).ToUnixTimeMilliseconds(),
+                            change = 9m
+                        });
+                    return [new { id = 1, type = "result", success = true,
+                        result = new Dictionary<string, object> { ["sensor.synthetic_energy"] = periods } }];
+                default:
+                    throw new InvalidOperationException("Unexpected websocket command");
+            }
+        });
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -170,57 +245,6 @@ public sealed class HomeAssistantSolarTests
                                 {
                                     ["2026-12-03T11:00:00+01:00"] = invalidForecast ? "bad" : 300m
                                 }
-                            }
-                        });
-                    case "/api/services/weather/get_forecasts":
-                        if (invalidPart == "weather")
-                        {
-                            return Response(new
-                            {
-                                service_response = new Dictionary<string, object> { ["weather.synthetic"] = new object[0] }
-                            });
-                        }
-
-                        if (failWeather)
-                        {
-                            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-                        }
-
-                        return Response(new
-                        {
-                            service_response = new Dictionary<string, object>
-                            {
-                                ["weather.synthetic"] = new
-                                {
-                                    forecast = new[]
-                                    {
-                                        new { datetime = "2026-12-03T10:00:00Z", temperature = 50m,
-                                            condition = "cloudy", cloud_coverage = 80m, unrelated = "private-unrelated" }
-                                    }
-                                }
-                            }
-                        });
-                    case "/api/services/recorder/get_statistics":
-                        if (invalidPart == "statistics")
-                        {
-                            return Response(new { service_response = new { statistics = new object[0] } });
-                        }
-
-                        Assert.Equal("kWh", root.GetProperty("units").GetProperty("energy").GetString());
-                        Assert.Equal("change", root.GetProperty("types")[0].GetString());
-                        var start = new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.Zero);
-                        var periods = Enumerable.Range(0, 24)
-                            .Select(hour => new
-                            {
-                                start = start.AddHours(hour), end = start.AddHours(hour + 1),
-                                change = hour == 10 ? invalidPart == "negative-statistics" ? -1m : 0.8m : 0m
-                            })
-                            .Append(new { start = Now.AddMinutes(-30), end = Now.AddMinutes(30), change = 9m });
-                        return Response(new
-                        {
-                            service_response = new
-                            {
-                                statistics = new Dictionary<string, object> { ["sensor.synthetic_energy"] = periods }
                             }
                         });
                 }
