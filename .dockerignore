@@ -1,6 +1,7 @@
 # Deny by default. Review each new application input before adding it here.
 **
 !global.json
+!LICENSE
 !src/
 src/**
 !src/HomeEnergyDashboard.Core/
