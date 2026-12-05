@@ -159,7 +159,8 @@ archive from the [production candidate-only rehearsal](https://github.com/antonr
 was promoted under two synthetic tags through an isolated private registry.
 Both tags resolved to the inspected index, and all 17 referenced artifact
 digests matched after a round-trip. The accepted runtime also contains the
-project's MIT notice. This did not exercise GHCR or authorize public publication.
+project's MIT notice. The first public release is described under
+[Versioned releases](#versioned-releases).
 
 The [build-input baseline](scripts/privacy/reviewed_build_inputs.json) detects
 changes to the reviewed Dockerfile structure and allowlist. Pinned version tags
@@ -189,7 +190,7 @@ Remove-Variable python
 ```
 
 Keep generated SBOMs, candidate archives, and evidence in private temporary
-storage. Public GHCR promotion remains disabled and unverified.
+storage.
 
 ## Versioned releases
 
@@ -210,14 +211,19 @@ uploads the accepted archive and evidence, but cannot publish—even if the
 public-release setting is enabled. Only a version-tag push can make the
 publication job eligible.
 
-Public publication is intentionally disabled by default. Do not set the
-repository Actions variable `PUBLIC_RELEASES_ENABLED` to `true` until the
-production candidate completes its non-public rehearsal and publication is
-explicitly authorized. Before enabling publication, configure the GHCR package
-as public; the workflow verifies anonymous access and checks that the version
-and full source-revision tags resolve to the inspected OCI index digest. It also
-copies the public index back and verifies that the referenced artifacts
-round-trip. No `latest` tag is published.
+Publication requires the repository Actions variable `PUBLIC_RELEASES_ENABLED`
+to be `true`; set it to any other value to stop tag pushes from publishing. The
+publish job uses the workflow's `GITHUB_TOKEN` with `packages: write`; no
+personal access token is needed. The package must be public: the workflow
+verifies anonymous access and checks that the version and full source-revision
+tags resolve to the inspected OCI index digest. It also copies the public index
+back and verifies that the referenced artifacts round-trip. No `latest` tag is
+published.
+
+The first public release, [`v0.1.0`](https://github.com/antonrademaker/home/actions/runs/47501657297),
+passed these checks. An independent anonymous check confirmed that both tags
+resolve to the inspected index and that all 17 referenced artifacts, including
+the normalized SBOM, are intact.
 
 Released tags are `vMAJOR.MINOR.PATCH` and `sha-<full-commit-sha>`. Deploy by
 immutable index digest, not by a mutable tag:
@@ -225,6 +231,9 @@ immutable index digest, not by a mutable tag:
 ```text
 ghcr.io/antonrademaker/home-energy-dashboard@sha256:<inspected-index-digest>
 ```
+
+For `v0.1.0`, the inspected index digest is
+`sha256:6e45804d20a2835216f49ff491a9ee0a2bde2b7bbec2fbd49e59ba5c2229624c`.
 
 For rollback, redeploy the previous known-good digest. Do not rebuild an older
 release or move a release tag to recover from a bad deployment.
