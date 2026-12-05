@@ -58,6 +58,26 @@ Secret alone does not refresh them. Never reapply the initial synthetic manifest
 over an established real-data configuration unintentionally. After the first setup,
 manage the Deployment/Service/Ingress separately from runtime settings.
 
+## Certificate renewal monitoring
+
+cert-manager renews a 90-day certificate about 30 days before expiry, so fewer than
+~20 days remaining means renewal has failed. One option is Home Assistant's
+Certificate Expiry integration for `<dashboard-host>:443`, plus a delayed template
+problem sensor driving a notify automation. The delay suppresses brief check
+failures, and on/off state changes yield one alert and one recovery message. This
+monitors from inside the LAN and cannot report when Home Assistant itself is down.
+To diagnose a failed renewal:
+
+```powershell
+& $kubectl @kubeArgs get certificate,certificaterequest,order,challenge -n home-energy
+& $kubectl @kubeArgs describe certificate <certificate-name> -n home-energy
+& $kubectl @kubeArgs logs -n cert-manager deploy/cert-manager --tail 100
+& $kubectl @kubeArgs logs -n cert-manager -l app.kubernetes.io/name=cert-manager-webhook-ovh --tail 100
+```
+
+Common causes are an expired or revoked DNS provider credential, the webhook pod
+failing to start, or DNS-01 self-checks against stale recursive resolvers.
+
 ## Releases and rollback
 
 Record the prior image digest and the private configuration revision before updates.
