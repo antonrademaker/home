@@ -25,5 +25,5 @@
 
 ## 4. End-to-end verification
 
-- [ ] 4.1 Rehearse the full build, SBOM normalization, inspection, and release flow in a non-public test mode or staging registry; verify synthetic personal contact fields are removed from the SBOM, forbidden project-generated values block release, the normalized SBOM remains complete and valid, and the accepted index and metadata remain unchanged end to end.
+- [x] 4.1 Rehearse the full build, SBOM normalization, inspection, and release flow in a non-public test mode or staging registry; verify synthetic personal contact fields are removed from the SBOM, forbidden project-generated values block release, the normalized SBOM remains complete and valid, and the accepted index and metadata remain unchanged end to end.
 - [ ] 4.2 Update BUILD-01 through BUILD-07 roadmap checkboxes only after their acceptance criteria are verified, retaining stable IDs and safe evidence; verify no private configuration is added to public docs, source, or image inputs.

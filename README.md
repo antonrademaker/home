@@ -155,13 +155,11 @@ not created. Fixed stage and failure-category messages provide context without
 printing matches, raw scanner reports, metadata values, or local paths;
 unclassified validation errors receive a generic message. Investigate findings
 privately, remove the source of any leak, rebuild, and rerun. The accepted
-archive from the [production candidate-only rehearsal](https://github.com/antonrademaker/home/actions/runs/47436511174)
+archive from the [production candidate-only rehearsal](https://github.com/antonrademaker/home/actions/runs/47496406993)
 was promoted under two synthetic tags through an isolated private registry.
-Both tags resolved to the inspected index, and all 16 referenced artifact
-digests matched after a round-trip. That candidate predates the addition of the
-project's MIT notice to the image; the revised candidate needs another full
-non-public rehearsal. This did not exercise GHCR or authorize public
-publication.
+Both tags resolved to the inspected index, and all 17 referenced artifact
+digests matched after a round-trip. The accepted runtime also contains the
+project's MIT notice. This did not exercise GHCR or authorize public publication.
 
 The [build-input baseline](scripts/privacy/reviewed_build_inputs.json) detects
 changes to the reviewed Dockerfile structure and allowlist. Pinned version tags
@@ -213,13 +211,13 @@ public-release setting is enabled. Only a version-tag push can make the
 publication job eligible.
 
 Public publication is intentionally disabled by default. Do not set the
-repository Actions variable `PUBLIC_RELEASES_ENABLED` to `true` until the revised
-image completes its non-public rehearsal and publication is explicitly
-authorized. Before enabling publication, configure the GHCR package as public;
-the workflow verifies anonymous access and checks that the version and full
-source-revision tags resolve to the inspected OCI index digest. It also copies
-the public index back and verifies that the referenced artifacts round-trip.
-No `latest` tag is published.
+repository Actions variable `PUBLIC_RELEASES_ENABLED` to `true` until the
+production candidate completes its non-public rehearsal and publication is
+explicitly authorized. Before enabling publication, configure the GHCR package
+as public; the workflow verifies anonymous access and checks that the version
+and full source-revision tags resolve to the inspected OCI index digest. It also
+copies the public index back and verifies that the referenced artifacts
+round-trip. No `latest` tag is published.
 
 Released tags are `vMAJOR.MINOR.PATCH` and `sha-<full-commit-sha>`. Deploy by
 immutable index digest, not by a mutable tag:
