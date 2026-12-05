@@ -17,6 +17,7 @@ builder.Services.AddSingleton<IEnergyDataSource, ConfiguredEnergyDataSource>();
 builder.Services.AddSingleton<DashboardCache>();
 builder.Services.AddSingleton<IDashboardQuery, DashboardQueryService>();
 builder.Services.AddHostedService<EnergyPollingService>();
+builder.Services.AddSingleton<IHomeAssistantWebSocketConnector, ClientWebSocketConnector>();
 builder.Services.AddHttpClient<HomeAssistantEntityClient>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(8);

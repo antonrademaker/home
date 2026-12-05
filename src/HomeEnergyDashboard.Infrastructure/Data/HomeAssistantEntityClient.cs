@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HomeEnergyDashboard.Infrastructure.Configuration;
 
 namespace HomeEnergyDashboard.Infrastructure.Data;
@@ -19,8 +20,11 @@ public sealed record HomeAssistantEntityState(
 public sealed class HomeAssistantEntityClient(
     HttpClient httpClient,
     EnergyRuntimeConfiguration configuration,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IHomeAssistantWebSocketConnector? webSocketConnector = null)
 {
+    private static readonly ClientWebSocketConnector DefaultConnector = new();
+
     public async Task<HomeAssistantEntityState> ReadStateAsync(
         string entityId,
         CancellationToken cancellationToken)
@@ -33,8 +37,23 @@ public sealed class HomeAssistantEntityClient(
     public Task<JsonElement> ReadSolarForecastAsync(string entryId, CancellationToken cancellationToken) =>
         ReadActionAsync("forecast_solar/get_forecast", new { config_entry = entryId, resolution = "hourly" }, cancellationToken);
 
-    public Task<JsonElement> ReadHourlyWeatherAsync(string entityId, CancellationToken cancellationToken) =>
-        ReadActionAsync("weather/get_forecasts", new { entity_id = entityId, type = "hourly" }, cancellationToken);
+    public async Task<JsonElement> ReadHourlyWeatherAsync(string entityId, CancellationToken cancellationToken)
+    {
+        var forecastEvent = await ExecuteWebSocketAsync(new JsonObject
+        {
+            ["type"] = "weather/subscribe_forecast",
+            ["entity_id"] = entityId,
+            ["forecast_type"] = "hourly"
+        }, waitForEvent: true, cancellationToken);
+        var forecast = forecastEvent.ValueKind == JsonValueKind.Object &&
+            forecastEvent.TryGetProperty("forecast", out var periods) ? JsonNode.Parse(periods.GetRawText()) : null;
+
+        // Same shape as the weather.get_forecasts action response.
+        return JsonSerializer.SerializeToElement(new JsonObject
+        {
+            [entityId] = new JsonObject { ["forecast"] = forecast }
+        });
+    }
 
     public async Task<(string? TemperatureUnit, string? Attribution)> ReadWeatherMetadataAsync(
         string entityId, CancellationToken cancellationToken)
@@ -53,20 +72,83 @@ public sealed class HomeAssistantEntityClient(
                 ? attribution.GetString() : null);
     }
 
-    public Task<JsonElement> ReadEnergyStatisticsAsync(
+    public async Task<JsonElement> ReadEnergyStatisticsAsync(
         string entityId,
         DateTimeOffset startUtc,
         DateTimeOffset endUtc,
-        CancellationToken cancellationToken) =>
-        ReadActionAsync("recorder/get_statistics", new
+        CancellationToken cancellationToken)
+    {
+        var result = await ExecuteWebSocketAsync(new JsonObject
         {
-            statistic_ids = new[] { entityId },
-            start_time = startUtc.ToString("O", CultureInfo.InvariantCulture),
-            end_time = endUtc.ToString("O", CultureInfo.InvariantCulture),
-            period = "hour",
-            types = new[] { "change" },
-            units = new { energy = "kWh" }
-        }, cancellationToken);
+            ["type"] = "recorder/statistics_during_period",
+            ["statistic_ids"] = new JsonArray(entityId),
+            ["start_time"] = startUtc.ToString("O", CultureInfo.InvariantCulture),
+            ["end_time"] = endUtc.ToString("O", CultureInfo.InvariantCulture),
+            ["period"] = "hour",
+            ["types"] = new JsonArray("change"),
+            ["units"] = new JsonObject { ["energy"] = "kWh" }
+        }, waitForEvent: false, cancellationToken);
+
+        // Same shape as the recorder.get_statistics action response; the websocket API uses epoch milliseconds.
+        var statistics = new JsonObject();
+        if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty(entityId, out var periods))
+        {
+            if (periods.ValueKind != JsonValueKind.Array)
+            {
+                throw new EnergyDataUnavailableException("invalid-solar-statistics");
+            }
+
+            var normalized = new JsonArray();
+            foreach (var period in periods.EnumerateArray())
+            {
+                if (period.ValueKind != JsonValueKind.Object)
+                {
+                    throw new EnergyDataUnavailableException("invalid-solar-statistics");
+                }
+
+                normalized.Add(new JsonObject
+                {
+                    ["start"] = NormalizeTimestamp(period, "start"),
+                    ["end"] = NormalizeTimestamp(period, "end"),
+                    ["change"] = period.TryGetProperty("change", out var change) ? JsonNode.Parse(change.GetRawText()) : null
+                });
+            }
+
+            statistics[entityId] = normalized;
+        }
+
+        return JsonSerializer.SerializeToElement(new JsonObject { ["statistics"] = statistics });
+    }
+
+    private static JsonNode? NormalizeTimestamp(JsonElement period, string property)
+    {
+        if (!period.TryGetProperty(property, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var milliseconds)
+            ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).ToString("O", CultureInfo.InvariantCulture)
+            : JsonNode.Parse(value.GetRawText());
+    }
+
+    private Task<JsonElement> ExecuteWebSocketAsync(
+        JsonObject command, bool waitForEvent, CancellationToken cancellationToken)
+    {
+        var options = configuration.Read();
+        if (configuration.ValidateStartup(options) is not null)
+        {
+            throw new EnergyDataUnavailableException("invalid-runtime-configuration");
+        }
+
+        return HomeAssistantWebSocket.ExecuteAsync(
+            webSocketConnector ?? DefaultConnector,
+            new Uri(options.HomeAssistant.BaseUrl!, UriKind.Absolute),
+            options.HomeAssistant.Token!,
+            command,
+            waitForEvent,
+            cancellationToken);
+    }
 
     private async Task<JsonElement> ReadActionAsync(string action, object data, CancellationToken cancellationToken)
     {

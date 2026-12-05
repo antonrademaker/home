@@ -42,6 +42,7 @@ src/HomeEnergyDashboard.Infrastructure/Data/**
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEnergyDataSource.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEntityClient.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantSolarData.cs
+!src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantWebSocket.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/SyntheticEnergyDataSource.cs
 !src/HomeEnergyDashboard.SharedUI/
 src/HomeEnergyDashboard.SharedUI/**
