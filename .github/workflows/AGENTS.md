@@ -12,3 +12,9 @@ pull-request validation non-publishing.
 
 Keep pull-request and release candidate build options aligned; BuildKit driver
 defaults can emit incompatible attestation formats.
+
+The publication job runs only on version tags, so CI does not exercise it.
+Place Skopeo options after the subcommand: Skopeo 1.18 rejects global
+`--authfile`. Use `copy --dest-authfile` for pushes, and `--no-creds` or
+`--src-no-creds` for anonymous checks. Before tagging, rehearse publication
+command changes against an isolated local registry.
