@@ -175,8 +175,8 @@ jobs:
             docker run --rm \
               --volume "$RUNNER_TEMP:/tmp/work:ro" \
               "$SKOPEO_IMAGE" \
-              --authfile /tmp/work/auth.json \
               copy --all --preserve-digests \
+              --dest-authfile /tmp/work/auth.json \
               oci-archive:/tmp/work/candidate/normalized-candidate.oci.tar \
               "docker://$IMAGE:$tag"
           done
@@ -184,7 +184,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '{}' > "$RUNNER_TEMP/anonymous-auth.json"
           expected_index=$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["index_digest"])' \
             "$RUNNER_TEMP/candidate/privacy-evidence.json")
           if [[ ! "$expected_index" =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -195,8 +194,7 @@ jobs:
             docker run --rm \
               --volume "$RUNNER_TEMP:/tmp/work" \
               "$SKOPEO_IMAGE" \
-              --authfile /tmp/work/anonymous-auth.json \
-              inspect --raw "docker://$IMAGE:$tag" \
+              inspect --raw --no-creds "docker://$IMAGE:$tag" \
               > "$RUNNER_TEMP/registry-index.json"
             actual_index="sha256:$(sha256sum "$RUNNER_TEMP/registry-index.json" | cut -d ' ' -f 1)"
             if [[ "$actual_index" != "$expected_index" ]]; then
@@ -207,8 +205,7 @@ jobs:
           docker run --rm \
             --volume "$RUNNER_TEMP:/tmp/work" \
             "$SKOPEO_IMAGE" \
-            --authfile /tmp/work/anonymous-auth.json \
-            copy --all --preserve-digests \
+            copy --all --preserve-digests --src-no-creds \
             "docker://$IMAGE:$VERSION_TAG" \
             oci-archive:/tmp/work/publication-check.oci.tar
           docker run --rm \
