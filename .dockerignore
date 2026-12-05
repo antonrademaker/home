@@ -41,6 +41,7 @@ src/HomeEnergyDashboard.Infrastructure/Data/**
 !src/HomeEnergyDashboard.Infrastructure/Data/EnergyPollingService.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEnergyDataSource.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEntityClient.cs
+!src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantPowerHistory.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantSolarData.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantWebSocket.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/SyntheticEnergyDataSource.cs
@@ -91,6 +92,7 @@ src/HomeEnergyDashboard.Web/Components/Pages/**
 !src/HomeEnergyDashboard.Web/wwwroot/
 src/HomeEnergyDashboard.Web/wwwroot/**
 !src/HomeEnergyDashboard.Web/wwwroot/app.css
+!src/HomeEnergyDashboard.Web/wwwroot/chart-scroll.js
 !src/HomeEnergyDashboard.Web/wwwroot/icons/
 src/HomeEnergyDashboard.Web/wwwroot/icons/**
 !src/HomeEnergyDashboard.Web/wwwroot/icons/apple-touch-icon.png

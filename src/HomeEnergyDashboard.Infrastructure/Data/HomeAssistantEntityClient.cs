@@ -34,6 +34,20 @@ public sealed class HomeAssistantEntityClient(
         return ParseEntityState(root);
     }
 
+    public Task<JsonElement> ReadHistoryAsync(
+        IReadOnlyList<string> entityIds,
+        DateTimeOffset startUtc,
+        DateTimeOffset endUtc,
+        bool includeInitialState,
+        CancellationToken cancellationToken)
+    {
+        var path = $"api/history/period/{Uri.EscapeDataString(startUtc.ToString("O", CultureInfo.InvariantCulture))}" +
+            $"?filter_entity_id={Uri.EscapeDataString(string.Join(',', entityIds))}" +
+            $"&end_time={Uri.EscapeDataString(endUtc.ToString("O", CultureInfo.InvariantCulture))}" +
+            "&significant_changes_only=0" + (includeInitialState ? "" : "&skip_initial_state");
+        return ReadJsonAsync(HttpMethod.Get, path, null, cancellationToken, JsonValueKind.Array);
+    }
+
     public Task<JsonElement> ReadSolarForecastAsync(string entryId, CancellationToken cancellationToken) =>
         ReadActionAsync("forecast_solar/get_forecast", new { config_entry = entryId, resolution = "hourly" }, cancellationToken);
 
@@ -164,7 +178,8 @@ public sealed class HomeAssistantEntityClient(
     }
 
     private async Task<JsonElement> ReadJsonAsync(
-        HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+        HttpMethod method, string path, object? body, CancellationToken cancellationToken,
+        JsonValueKind rootKind = JsonValueKind.Object)
     {
         var options = configuration.Read();
         var configurationError = configuration.ValidateStartup(options);
@@ -205,7 +220,7 @@ public sealed class HomeAssistantEntityClient(
             {
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                if (document.RootElement.ValueKind != rootKind)
                 {
                     throw new EnergyDataUnavailableException("invalid-home-assistant-payload");
                 }

@@ -22,6 +22,10 @@ public sealed class HomeAssistantSolarTests
 
         Assert.Empty(data.Issues);
         Assert.Equal(1500m, data.ProductionPower.Value);
+        Assert.False(data.PowerHistoryUnavailable);
+        Assert.Equal(15, data.PowerHistory.Count);
+        Assert.Equal(Now.AddMinutes(-15), data.PowerHistory[0].TimestampUtc);
+        Assert.Equal(1500m, data.PowerHistory[^1].Watts);
         Assert.Equal(0.3m, data.Forecasts[0].Value);
         Assert.Equal(Now.AddMinutes(-30), data.Forecasts[0].PeriodStartUtc);
         Assert.Equal(1m, data.RemainingTodayKilowattHours);
@@ -114,12 +118,24 @@ public sealed class HomeAssistantSolarTests
         var handler = new SolarHandler();
         var source = CreateSource(handler, out var configuration);
         await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
-        var calls = handler.Calls;
+        var calls = handler.Calls - handler.HistoryCalls;
 
         configuration["Energy:Solar:RefreshSeconds"] = "1200";
         await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
 
-        Assert.Equal(calls * 2, handler.Calls);
+        Assert.Equal(calls * 2, handler.Calls - handler.HistoryCalls);
+    }
+
+    [Fact]
+    public async Task History_failure_keeps_live_solar_readings_and_reports_history_unavailable()
+    {
+        var data = (SolarAreaData)await CreateSource(new SolarHandler(failHistory: true))
+            .ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        Assert.Equal(1500m, data.ProductionPower.Value);
+        Assert.NotEmpty(data.Forecasts);
+        Assert.True(data.PowerHistoryUnavailable);
+        Assert.Empty(data.PowerHistory);
     }
 
     private static HomeAssistantEnergyDataSource CreateSource(SolarHandler handler) =>
@@ -155,9 +171,11 @@ public sealed class HomeAssistantSolarTests
 
     private sealed class SolarHandler(
         bool failWeather = false, bool invalidForecast = false, bool lateBaseline = false,
-        string? invalidPart = null, string webSocketToken = "synthetic-test-token") : HttpMessageHandler
+        string? invalidPart = null, string webSocketToken = "synthetic-test-token",
+        bool failHistory = false) : HttpMessageHandler
     {
         public int Calls { get; private set; }
+        public int HistoryCalls { get; private set; }
 
         public FakeHomeAssistantWebSocket WebSocket { get; } = new(webSocketToken, command =>
         {
@@ -227,6 +245,27 @@ public sealed class HomeAssistantSolarTests
             Calls++;
             Assert.Equal("synthetic-test-token", request.Headers.Authorization?.Parameter);
             var path = request.RequestUri!.AbsolutePath;
+            if (path.StartsWith("/api/history/period/", StringComparison.Ordinal))
+            {
+                HistoryCalls++;
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.Contains("filter_entity_id=sensor.synthetic_power", request.RequestUri.Query);
+                Assert.Contains("significant_changes_only=0", request.RequestUri.Query);
+                if (failHistory)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                }
+                return Response(new[]
+                {
+                    Enumerable.Range(0, 20).Select(index => new
+                    {
+                        entity_id = "sensor.synthetic_power",
+                        state = (1.31m + index * 0.01m).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        last_updated = Now.AddMinutes(index - 20).ToString("O"),
+                        attributes = new { unit_of_measurement = "kW", unrelated = "private-unrelated" }
+                    }).ToArray()
+                });
+            }
             if (request.Method == HttpMethod.Post)
             {
                 Assert.Equal("?return_response", request.RequestUri.Query);

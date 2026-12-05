@@ -67,7 +67,7 @@ dotnet build HomeEnergyDashboard.slnx --configuration Release
 The focused service-worker and reconnect tests also run with Node.js:
 
 ```powershell
-node --test tests\offline-service-worker.test.cjs tests\reconnect-modal.test.cjs
+node --test tests\offline-service-worker.test.cjs tests\reconnect-modal.test.cjs tests\chart-scroll.test.cjs
 ```
 
 The experimental SPDX 2.3 normalizer can be tested using Python and the official
@@ -256,6 +256,10 @@ Non-secret settings are bound from the `Energy` configuration section and can be
 Real-data mode is intentionally gated. Do not enable it until the provider integrations, semantic roles, and price basis have been verified. It requires a runtime Home Assistant base URL and token, plus explicit provider-coverage confirmation. Supply the token from a secret manager or deployment secret; never put it in source, a public manifest, frontend assets, or a container build argument. Entity mappings belong in private runtime configuration; an unmapped role is reported unavailable.
 
 The current Home Assistant adapter reads configured numeric sensor states for `SolarProductionPower`, `GridImportPower`, `GridExportPower`, `VehicleChargingPower`, and `VehicleBatteryPercentage` (power units `W`/`kW`, battery unit `%`). It can also read provider-published price intervals, preserving interval boundaries and converting timestamps to UTC. Keep supplier, account, tariff, and entity-mapping details in private runtime configuration. The runtime `Energy:PricingBasis` setting is preserved on each interval; configure `ApplicableRetail` only after confirming the values match the active contract. Real-data mode stays gated until provider coverage and price basis are verified.
+
+The solar-production and net-power cards show line-only mini-charts of the last 15 recorded measurements, available without waiting for a browser session to collect readings. The adapter reads only the mapped power entities through HA's read-only REST history API, normalizes W/kW, and combines import/export states chronologically into signed net power. Initial loading searches one hour, then one day, then at most ten days; Recorder inclusion and retention determine how many readings exist. Subsequent polls refresh the retained recent tail, including delayed Recorder writes, and keep a bounded in-memory cache. Initial boundary states support net-power alignment but are not counted as measurements. Missing observations break the line, and missing/failed history is reported separately without hiding current readings. No history database, credentials, or unrelated entity attributes are exposed to the browser.
+
+On narrow screens, price summaries use two columns with the next block's start time and the cheapest known block's start/end times. Price bars are half their desktop width and both charts use tighter left margins. The solar chart opens at the current hour, follows hour/day changes and viewport resizing, and preserves manual scrolling between updates; tomorrow starts at midnight.
 
 ### Solar forecast and comparison
 

@@ -76,7 +76,7 @@ jobs:
       - name: Test application
         run: dotnet test tests/HomeEnergyDashboard.Tests/HomeEnergyDashboard.Tests.csproj --configuration Release
       - name: Test browser support
-        run: node --test tests/offline-service-worker.test.cjs tests/reconnect-modal.test.cjs
+        run: node --test tests/offline-service-worker.test.cjs tests/reconnect-modal.test.cjs tests/chart-scroll.test.cjs
       - name: Build OCI candidate
         shell: bash
         run: |

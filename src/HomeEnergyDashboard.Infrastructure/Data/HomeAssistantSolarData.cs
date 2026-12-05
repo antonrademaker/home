@@ -17,6 +17,8 @@ public sealed partial class HomeAssistantEnergyDataSource
     {
         var production = await ReadMeasurementAsync(
             options, EnergyRole.SolarProductionPower, MeasurementUnit.Watt, cancellationToken);
+        var history = await ReadPowerHistoryPartAsync(
+            options, EnergyArea.Solar, [EnergyRole.SolarProductionPower], cancellationToken);
         var now = timeProvider.GetUtcNow();
         var solarConfiguration = JsonSerializer.Serialize(new
         {
@@ -24,7 +26,7 @@ public sealed partial class HomeAssistantEnergyDataSource
         });
         if (_solarDetails is not null && now < _solarDetailsExpireUtc && _solarConfiguration == solarConfiguration)
         {
-            return _solarDetails with { ProductionPower = production };
+            return WithPowerHistory(_solarDetails with { ProductionPower = production }, history);
         }
 
         var issues = new List<string>();
@@ -248,7 +250,7 @@ public sealed partial class HomeAssistantEnergyDataSource
         };
         _solarDetailsExpireUtc = now.AddSeconds(options.Solar.RefreshSeconds);
         _solarConfiguration = solarConfiguration;
-        return _solarDetails;
+        return WithPowerHistory(_solarDetails, history);
     }
 
     private async Task<SolarSummaryValue> ReadSolarSummaryAsync(
