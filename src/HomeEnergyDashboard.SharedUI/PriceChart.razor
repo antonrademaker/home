@@ -1,7 +1,6 @@
-<section class="price-panel" aria-labelledby="price-panel-title">
+<section class="price-panel" aria-labelledby="price-panel-title" aria-description="@BasisLabel">
     <div class="section-heading">
         <div>
-            <p class="eyebrow">@BasisLabel</p>
             <h2 id="price-panel-title">@DashboardText.Get("ElectricityPrices", Locale)</h2>
         </div>
         <div class="period-selector" role="group" aria-label="@DashboardText.Get("ElectricityPrices", Locale)">
@@ -26,7 +25,6 @@
     {
         var selection = Selection;
         var scale = CreateScale(selection);
-        var bars = CreateBars(selection, scale, ExpensivePriceCutoff);
         var ticks = CreateAxisTicks(scale);
         var missingRanges = FindMissingRanges(selection);
         var hasIncompletePrices = selection.HasIncompleteHorizon || missingRanges.Count > 0;
@@ -39,11 +37,11 @@
                 <strong>@FormatPrice(CurrentInterval)</strong>
             </div>
             <div class="price-summary-item">
-                <span>@DashboardText.Get("NextPrice", Locale)</span>
+                <span>@NextPriceLabel</span>
                 <strong>@FormatPrice(NextInterval)</strong>
             </div>
             <div class="price-summary-item">
-                <span>@DashboardText.Get(hasIncompletePrices ? "CheapestKnown" : "Cheapest", Locale)</span>
+                <span>@CheapestLabel(selection.CheapestUpcoming, hasIncompletePrices)</span>
                 <strong>@FormatPrice(selection.CheapestUpcoming)</strong>
             </div>
         </div>
@@ -65,16 +63,22 @@
             <p class="incomplete-notice" role="status">@DashboardText.Get("UnpublishedRemainder", Locale)</p>
         }
 
-        @if (bars.Count == 0)
+        @if (!selection.Intervals.Any(IsAvailable))
         {
             <p class="empty-state" role="status">@DashboardText.Get("NoPriceData", Locale)</p>
         }
         else
         {
             <div class="price-chart-scroll" role="region" tabindex="0" aria-label="@DashboardText.Get("ElectricityPrices", Locale)">
-                <svg class="price-chart" viewBox="0 0 900 300" role="group" aria-label="@DashboardText.Get("ElectricityPrices", Locale)">
+                @foreach (var compact in new[] { false, true })
+                {
+                    var left = compact ? 44 : 88;
+                    var right = compact ? 440 : 880;
+                    var width = compact ? 450 : 900;
+                    var bars = CreateBars(selection, scale, ExpensivePriceCutoff, left, right);
+                <svg class="price-chart @(compact ? "chart-mobile" : "chart-desktop")" viewBox="0 0 @width 300" role="group" aria-label="@DashboardText.Get("ElectricityPrices", Locale)">
                     <text class="chart-axis-title" x="8" y="18">@AxisTitle(selection)</text>
-                    <line class="chart-y-axis" x1="88" x2="88" y1="32" y2="246" />
+                    <line class="chart-y-axis" x1="@left" x2="@left" y1="32" y2="246" />
                     @foreach (var tick in ticks)
                     {
                         var y = AxisY(scale, tick);
@@ -82,10 +86,10 @@
                         var yCoordinate = y.ToString("0.##", CultureInfo.InvariantCulture);
                         var isZero = Math.Abs(tick) < 0.00000001;
                         <line class="@(isZero ? "chart-zero" : "chart-grid")"
-                              x1="88" x2="880" y1="@yCoordinate" y2="@yCoordinate" />
-                        <svg:text class="chart-y-label" x="80" y="@yText" text-anchor="end">@FormatAxisValue(tick)</svg:text>
+                              x1="@left" x2="@right" y1="@yCoordinate" y2="@yCoordinate" />
+                        <svg:text class="chart-y-label" x="@(left - 8)" y="@yText" text-anchor="end">@FormatAxisValue(tick)</svg:text>
                     }
-                    <line class="chart-axis" x1="88" x2="880" y1="246" y2="246" />
+                    <line class="chart-axis" x1="@left" x2="@right" y1="246" y2="246" />
                     @foreach (var bar in bars)
                     {
                         <rect class="@BarClass(_selectedIntervalStartUtc == bar.Interval.StartUtc)"
@@ -105,10 +109,11 @@
                             <title>@IntervalDescription(bar.Interval)</title>
                         </rect>
                     }
-                    <text class="chart-time" x="88" y="282">@FormatTime(selection.StartUtc)</text>
-                    <text class="chart-time" x="484" y="282" text-anchor="middle">@FormatTime(selection.StartUtc + (selection.EndUtc - selection.StartUtc) / 2)</text>
-                    <text class="chart-time" x="880" y="282" text-anchor="end">@FormatTime(selection.EndUtc)</text>
+                    <text class="chart-time" x="@left" y="282">@FormatTime(selection.StartUtc)</text>
+                    <text class="chart-time" x="@((left + right) / 2)" y="282" text-anchor="middle">@FormatTime(selection.StartUtc + (selection.EndUtc - selection.StartUtc) / 2)</text>
+                    <text class="chart-time" x="@right" y="282" text-anchor="end">@FormatTime(selection.EndUtc)</text>
                 </svg>
+                }
             </div>
             @if (selectedInterval is not null)
             {
@@ -234,10 +239,10 @@
     private static List<ChartBar> CreateBars(
         PriceChartSelection selection,
         ChartScale scale,
-        decimal expensivePriceCutoff)
+        decimal expensivePriceCutoff,
+        double left,
+        double right)
     {
-        const double left = 88;
-        const double right = 880;
         var intervals = selection.Intervals.Where(IsAvailable).ToArray();
         if (intervals.Length == 0)
         {
@@ -318,6 +323,25 @@
             interval,
             Locale,
             DashboardText.Get("Unavailable", Locale));
+
+    private string NextPriceLabel => NextInterval is { } next
+        ? string.Format(CultureInfo.GetCultureInfo(Locale), DashboardText.Get("PriceAt", Locale),
+            FormatBlockTime(next.StartUtc, includeMinutes: true))
+        : DashboardText.Get("NextPrice", Locale);
+
+    private string CheapestLabel(PriceInterval? interval, bool incomplete) => interval is null
+        ? DashboardText.Get(incomplete ? "CheapestKnown" : "Cheapest", Locale)
+        : string.Format(CultureInfo.GetCultureInfo(Locale),
+            DashboardText.Get(incomplete ? "CheapestKnownAt" : "CheapestAt", Locale),
+            FormatBlockTime(interval.StartUtc), FormatBlockTime(interval.EndUtc));
+
+    private string FormatBlockTime(DateTimeOffset utc, bool includeMinutes = false)
+    {
+        var local = TimeZoneInfo.ConvertTime(utc, DisplayTimeZone);
+        var time = local.ToString(includeMinutes || local.Minute != 0 ? "H:mm" : "%H",
+            CultureInfo.GetCultureInfo(Locale));
+        return DisplayTimeZone.IsAmbiguousTime(local.DateTime) ? $"{time} {local:zzz}" : time;
+    }
 
     private string AxisTitle(PriceChartSelection selection)
     {

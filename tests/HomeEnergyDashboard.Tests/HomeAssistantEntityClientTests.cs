@@ -249,8 +249,135 @@ public sealed class HomeAssistantEntityClientTests
             }),
             new FixedTimeProvider(new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero)));
 
+    [Fact]
+    public async Task Grid_history_aligns_recorded_states_normalizes_units_and_includes_delayed_recorder_writes()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.Zero);
+        var clock = new FixedTimeProvider(now);
+        var historyCalls = 0;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath.StartsWith("/api/states/", StringComparison.Ordinal))
+            {
+                return JsonResponse("""{"state":"0","attributes":{"unit_of_measurement":"W"}}""");
+            }
+
+            historyCalls++;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Contains("filter_entity_id=sensor.synthetic_import%2Csensor.synthetic_export", request.RequestUri.Query);
+            Assert.Contains("significant_changes_only=0", request.RequestUri.Query);
+            Assert.DoesNotContain("minimal_response", request.RequestUri.Query);
+            var start = DateTimeOffset.Parse(Uri.UnescapeDataString(request.RequestUri.AbsolutePath.Split('/')[4]));
+            object State(string entity, DateTimeOffset at, string value, string unit) => new
+            {
+                entity_id = entity,
+                state = value,
+                last_updated = at.ToString("O"),
+                attributes = new { unit_of_measurement = unit, unrelated = "not returned" }
+            };
+            if (historyCalls == 1)
+            {
+                Assert.Equal(now.AddHours(-1), start);
+                Assert.DoesNotContain("skip_initial_state", request.RequestUri.Query);
+                return JsonResponse(JsonSerializer.Serialize(new[]
+                {
+                    new[] { State("sensor.synthetic_import", start, "0", "W") }
+                        .Concat(Enumerable.Range(0, 20).Select(index => State("sensor.synthetic_import", now.AddMinutes(index - 20),
+                            index == 17 ? "unavailable" : index >= 18 ? "0" : "0.5", "kW"))).ToArray(),
+                    new[]
+                    {
+                        State("sensor.synthetic_export", start, "0", "W"),
+                        State("sensor.synthetic_export", now.AddMinutes(-2), "0.25", "kW"),
+                        State("sensor.synthetic_export", now.AddMinutes(-1), "0.15", "kW")
+                    }
+                }));
+            }
+
+            Assert.Equal(now.AddMinutes(-16), start);
+            Assert.Contains("skip_initial_state", request.RequestUri.Query);
+            return JsonResponse(JsonSerializer.Serialize(new[]
+            {
+                new[]
+                {
+                    State("sensor.synthetic_import", now.AddSeconds(-30), "0", "W"),
+                    State("sensor.synthetic_import", now.AddSeconds(30), "600", "W")
+                },
+                new[]
+                {
+                    State("sensor.synthetic_export", now.AddSeconds(-30), "300", "W"),
+                    State("sensor.synthetic_export", now.AddSeconds(30), "0", "W")
+                }
+            }));
+        });
+        var runtime = CreateRuntime(new Dictionary<string, string?>
+        {
+            ["Energy:Mode"] = "HomeAssistant",
+            ["Energy:HomeAssistant:BaseUrl"] = "https://ha.example/",
+            ["Energy:HomeAssistant:Token"] = "synthetic-test-token",
+            ["Energy:ProviderCoverageConfirmed"] = "true",
+            ["Energy:EntityMappings:GridImportPower"] = "sensor.synthetic_import",
+            ["Energy:EntityMappings:GridExportPower"] = "sensor.synthetic_export"
+        });
+        var source = new HomeAssistantEnergyDataSource(new HomeAssistantEntityClient(new HttpClient(handler), runtime, clock), runtime, clock);
+
+        var first = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
+        Assert.False(first.PowerHistoryUnavailable);
+        Assert.Equal(15, first.NetPowerHistory.Count);
+        Assert.Equal(now.AddMinutes(-15), first.NetPowerHistory[0].TimestampUtc);
+        Assert.Null(first.NetPowerHistory[^3].Watts);
+        Assert.Equal(-250m, first.NetPowerHistory[^2].Watts);
+        Assert.Equal(-150m, first.NetPowerHistory[^1].Watts);
+        Assert.DoesNotContain("not returned", JsonSerializer.Serialize(first));
+        Assert.DoesNotContain("synthetic-test-token", JsonSerializer.Serialize(first));
+        Assert.Equal(1, historyCalls);
+
+        clock.Now = now.AddMinutes(1);
+        var next = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
+        Assert.Equal(15, next.NetPowerHistory.Count);
+        Assert.Equal(now.AddSeconds(30), next.NetPowerHistory[^1].TimestampUtc);
+        Assert.Equal(600m, next.NetPowerHistory[^1].Watts);
+        Assert.Equal(-300m, next.NetPowerHistory[^2].Watts);
+        Assert.Equal(2, historyCalls);
+    }
+
     private static EnergyRuntimeConfiguration CreateRuntime(IDictionary<string, string?> values) =>
         new(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
+
+    [Theory]
+    [InlineData("MW", "2026-12-03T10:20:00Z", "sensor.synthetic_import")]
+    [InlineData("W", "2026-12-03T10:20:00", "sensor.synthetic_import")]
+    [InlineData("W", "2026-12-03T10:20:00Z", "sensor.unrelated")]
+    public async Task Invalid_history_does_not_hide_current_grid_readings(string unit, string timestamp, string entity)
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.Zero);
+        var handler = new CallbackHandler((request, _) =>
+            request.RequestUri!.AbsolutePath.StartsWith("/api/history/", StringComparison.Ordinal)
+                ? JsonResponse(JsonSerializer.Serialize(new[]
+                {
+                    new[] { new { entity_id = entity, state = "1", last_updated = timestamp,
+                        attributes = new { unit_of_measurement = unit, unrelated = "not returned" } } }
+                }))
+                : JsonResponse("""{"state":"0","attributes":{"unit_of_measurement":"W"}}"""));
+        var runtime = CreateRuntime(new Dictionary<string, string?>
+        {
+            ["Energy:Mode"] = "HomeAssistant",
+            ["Energy:HomeAssistant:BaseUrl"] = "https://ha.example/",
+            ["Energy:HomeAssistant:Token"] = "synthetic-test-token",
+            ["Energy:ProviderCoverageConfirmed"] = "true",
+            ["Energy:EntityMappings:GridImportPower"] = "sensor.synthetic_import",
+            ["Energy:EntityMappings:GridExportPower"] = "sensor.synthetic_export"
+        });
+        var clock = new FixedTimeProvider(now);
+        var source = new HomeAssistantEnergyDataSource(
+            new HomeAssistantEntityClient(new HttpClient(handler), runtime, clock), runtime, clock);
+
+        var grid = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
+
+        Assert.Equal(0m, grid.ImportPower.Value);
+        Assert.True(grid.PowerHistoryUnavailable);
+        Assert.Empty(grid.NetPowerHistory);
+        Assert.DoesNotContain("not returned", JsonSerializer.Serialize(grid));
+    }
 
     private static HttpResponseMessage JsonResponse(string json) =>
         new(HttpStatusCode.OK)
@@ -274,6 +401,7 @@ public sealed class HomeAssistantEntityClientTests
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

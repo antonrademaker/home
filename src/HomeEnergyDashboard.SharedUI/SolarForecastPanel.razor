@@ -46,22 +46,30 @@
         }
         else
         {
-            <div class="solar-chart-scroll" role="region" tabindex="0" aria-label="@Text("SolarHourlyChart")">
-                <div class="solar-plot">
-                    <svg class="solar-chart" viewBox="0 0 900 300" role="group" aria-label="@Text("SolarHourlyChart")">
+            <div class="solar-chart-scroll" role="region" tabindex="0" aria-label="@Text("SolarHourlyChart")"
+                 data-scroll-key="@($"{start.ToUnixTimeSeconds()}:{NowUtc.ToUnixTimeSeconds() / 3600}")"
+                 data-current-fraction="@((_tomorrow ? 0m : (decimal)((NowUtc - start).TotalSeconds / (end - start).TotalSeconds)).ToString("0.######", CultureInfo.InvariantCulture))">
+                @foreach (var compact in new[] { false, true })
+                {
+                    var left = compact ? 40m : 76m;
+                    var right = left + 808m;
+                    var canvasWidth = compact ? 864 : 900;
+                <div class="solar-plot @(compact ? "chart-mobile" : "chart-desktop")">
+                    <svg class="solar-chart" viewBox="0 0 @canvasWidth 300" role="group" aria-label="@Text("SolarHourlyChart")"
+                         data-plot-left="@left" data-plot-width="808">
                         <text class="chart-axis-title" x="8" y="18">kWh</text>
                         @for (var index = 0; index <= 4; index++)
                         {
                             var value = maximum * index / 4m;
                             var y = Coordinate(Y(value, maximum));
-                            <line class="chart-grid" x1="76" x2="884" y1="@y" y2="@y" />
-                            <svg:text class="chart-y-label" x="68" y="@Coordinate(Y(value, maximum) + 4)" text-anchor="end">@value.ToString("N1", Culture)</svg:text>
+                            <line class="chart-grid" x1="@left" x2="@right" y1="@y" y2="@y" />
+                            <svg:text class="chart-y-label" x="@(left - 8)" y="@Coordinate(Y(value, maximum) + 4)" text-anchor="end">@value.ToString("N1", Culture)</svg:text>
                         }
                         @for (var index = 0; index < hours.Count; index++)
                         {
                             var hour = hours[index];
                             var width = 808m / hours.Count;
-                            var x = 76m + index * width;
+                            var x = left + index * width;
                             <g class="solar-hour" role="button" tabindex="0"
                                aria-label="@HourDescription(hour)"
                                aria-pressed="@(_selectedHourUtc == hour.StartUtc ? "true" : "false")"
@@ -91,7 +99,7 @@
                                 <svg:text class="chart-time" x="@Coordinate(x + width / 2)" y="275" text-anchor="middle">@Time(hour.StartUtc)</svg:text>
                             }
                         }
-                        <line class="chart-axis" x1="76" x2="884" y1="246" y2="246" />
+                        <line class="chart-axis" x1="@left" x2="@right" y1="246" y2="246" />
                     </svg>
                     <div class="solar-weather" style="--solar-hours: @hours.Count">
                         @foreach (var hour in hours)
@@ -110,6 +118,7 @@
                         }
                     </div>
                 </div>
+                }
             </div>
             <div class="solar-key" aria-label="@Text("SolarChartKey")">
                 <span><i class="solar-forecast-swatch" aria-hidden="true"></i>@Text("SolarLatestForecast")</span>

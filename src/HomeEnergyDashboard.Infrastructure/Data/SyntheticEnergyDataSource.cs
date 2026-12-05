@@ -115,6 +115,7 @@ public sealed class SyntheticEnergyDataSource(
             .Select(hour => ForecastFor(today.AddHours(hour), retrievedAt)).ToArray();
         return new SolarAreaData(production, forecasts)
         {
+            PowerHistory = CreatePowerHistory(retrievedAt, 1850m),
             RemainingTodayKilowattHours = forecasts
                 .Where(hour => hour.PeriodEndUtc > now && hour.PeriodStartUtc < today.AddDays(1))
                 .Sum(hour => hour.Value * (decimal)Math.Min(1, (hour.PeriodEndUtc - now).TotalHours)),
@@ -146,7 +147,10 @@ public sealed class SyntheticEnergyDataSource(
             : Available(EnergyRole.GridImportPower, 0m, MeasurementUnit.Watt, retrievedAt, availability);
         var export = Available(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, retrievedAt, availability);
 
-        return new GridAreaData(import, export);
+        return new GridAreaData(import, export)
+        {
+            NetPowerHistory = scenario == SyntheticScenario.Missing ? [] : CreatePowerHistory(retrievedAt, 0m)
+        };
     }
 
     private static VehicleAreaData CreateVehicle(
@@ -175,6 +179,11 @@ public sealed class SyntheticEnergyDataSource(
         DateTimeOffset retrievedAt,
         MeasurementAvailability availability) =>
         new(role, value, unit, availability, "Synthetic", retrievedAt, retrievedAt);
+
+    private static IReadOnlyList<PowerSample> CreatePowerHistory(DateTimeOffset end, decimal current) =>
+        Enumerable.Range(0, 15).Select(index => new PowerSample(
+            end.AddMinutes(index - 14),
+            current == 0 ? 0m : current + (index % 5 - 4) * 80m)).ToArray();
 
     private static Measurement Unavailable(EnergyRole role, MeasurementUnit unit, DateTimeOffset retrievedAt) =>
         new(role, null, unit, MeasurementAvailability.Unavailable, "Synthetic", retrievedAt, null);

@@ -1,8 +1,6 @@
 <main class="dashboard" lang="@Locale">
     <header class="dashboard-header">
-        <p class="eyebrow">@DashboardText.Get("BrandTitle", Locale)</p>
         <h1>@DashboardText.Get("DashboardTitle", Locale)</h1>
-        <p class="dashboard-intro">@DashboardText.Get("DashboardIntro", Locale)</p>
     </header>
 
     @if (DisplaySettingsInvalid)
@@ -13,12 +11,16 @@
     <section class="overview-grid" aria-label="@DashboardText.Get("DashboardTitle", Locale)">
         <ReadingCard Title="@DashboardText.Get("SolarProduction", Locale)"
                      Measurement="Snapshot.Solar.Data?.ProductionPower"
+                     History="Snapshot.Solar.Data?.PowerHistory"
+                     HistoryUnavailable="@(Snapshot.Solar.Data?.PowerHistoryUnavailable ?? false)"
                      AreaAvailability="Snapshot.Solar.Availability"
                      RetrievedAtUtc="Snapshot.Solar.RetrievedAtUtc"
                      NowUtc="NowUtc"
                      Locale="@Locale" />
         <ReadingCard Title="@DashboardText.Get("NetPower", Locale)"
                      DisplayValue="NetGridPower"
+                     History="Snapshot.Grid.Data?.NetPowerHistory"
+                     HistoryUnavailable="@(Snapshot.Grid.Data?.PowerHistoryUnavailable ?? false)"
                      AreaAvailability="Snapshot.Grid.Availability"
                      RetrievedAtUtc="Snapshot.Grid.RetrievedAtUtc"
                      NowUtc="NowUtc"

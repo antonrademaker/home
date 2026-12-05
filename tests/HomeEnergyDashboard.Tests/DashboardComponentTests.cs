@@ -138,7 +138,9 @@ public sealed class DashboardComponentTests
 
         var visibleText = WebUtility.HtmlDecode(html);
         Assert.Contains("Niet beschikbaar", html);
-        Assert.Contains("Thuis", html);
+        Assert.Contains("<h1>Energiemonitor</h1>", html);
+        Assert.DoesNotContain("class=\"eyebrow\"", html);
+        Assert.DoesNotContain("Actuele metingen en gepubliceerde elektriciteitsprijzen", visibleText);
         Assert.Contains("1.250", html);
         Assert.Contains("+300", visibleText);
         Assert.Contains("Netvermogen", visibleText);
@@ -286,8 +288,10 @@ public sealed class DashboardComponentTests
         Assert.Contains("role=\"button\" tabindex=\"0\"", html);
         Assert.Contains("aria-pressed=\"true\">Vandaag", html);
         Assert.Contains("aria-pressed=\"false\">Morgen", html);
-        Assert.Equal(24, html.Split("class=\"solar-hour\"", StringSplitOptions.None).Length - 1);
-        Assert.Single(html.Split("class=\"solar-actual-bar\"", StringSplitOptions.None).Skip(1));
+        var desktop = html.Split("class=\"solar-plot chart-mobile\"", StringSplitOptions.None)[0];
+        Assert.Equal(24, desktop.Split("class=\"solar-hour\"", StringSplitOptions.None).Length - 1);
+        Assert.Single(desktop.Split("class=\"solar-actual-bar\"", StringSplitOptions.None).Skip(1));
+        Assert.Contains("data-current-fraction=\"0.4375\"", html);
     }
 
     [Fact]
@@ -375,7 +379,9 @@ public sealed class DashboardComponentTests
         Assert.Matches("y1=\"[0-9]+\\.[0-9]+\"", html);
         Assert.DoesNotContain("price-legend", html);
         Assert.DoesNotContain("price-scale-gradient", html);
-        Assert.Contains("Goedkoopste bekende prijs", html);
+        Assert.Contains("Goedkoopste bekend 11-12", html);
+        Assert.Contains("Prijs om 11:00", html);
+        Assert.DoesNotContain("<p class=\"eyebrow\">", html);
         Assert.Contains("Prijzen ontbreken voor: 03-12-2026 13:00 - 04-12-2026 10:00", html);
         Assert.Contains("<table class=\"interval-table\">", html);
         Assert.Contains("<th scope=\"col\">Vanaf</th>", html);
@@ -412,7 +418,7 @@ public sealed class DashboardComponentTests
         Assert.Contains(
             "Prijzen ontbreken voor: 03-12-2026 11:00 - 03-12-2026 12:00; 03-12-2026 13:00 - 03-12-2026 14:00",
             html);
-        Assert.Contains("Goedkoopste bekende prijs", html);
+        Assert.Contains("Goedkoopste bekend 12-13", html);
     }
 
     [Theory]
@@ -440,7 +446,7 @@ public sealed class DashboardComponentTests
         if (hasPrices)
         {
             Assert.DoesNotContain("incomplete-notice", html);
-            Assert.Contains("Goedkoopste interval", html);
+            Assert.Contains("Goedkoopste 9-12", html);
         }
         else
         {
@@ -484,7 +490,8 @@ public sealed class DashboardComponentTests
             [nameof(PriceChart.Locale)] = "nl-NL"
         });
 
-        var colors = html.Split("--price-bar-color: ", StringSplitOptions.None)
+        var desktop = html.Split("class=\"price-chart chart-mobile\"", StringSplitOptions.None)[0];
+        var colors = desktop.Split("--price-bar-color: ", StringSplitOptions.None)
             .Skip(1)
             .Select(fragment => fragment[..7])
             .ToArray();
@@ -625,7 +632,7 @@ public sealed class DashboardComponentTests
             [nameof(PriceChart.Locale)] = "en-US"
         });
 
-        Assert.Equal(2, html.Split("<rect ", StringSplitOptions.None).Length - 1);
+        Assert.Equal(4, html.Split("<rect ", StringSplitOptions.None).Length - 1);
         Assert.Contains("Unavailable", html);
     }
 
@@ -663,6 +670,79 @@ public sealed class DashboardComponentTests
             "synthetic",
             start,
             start);
+
+    [Fact]
+    public async Task Price_chart_mobile_bars_are_half_width_and_labels_keep_local_block_minutes()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 5, 30, 0, TimeSpan.Zero);
+        var intervals = new[]
+        {
+            Price(now, now.AddMinutes(30), 0.3m),
+            Price(now.AddMinutes(30), now.AddHours(2.5), 0.1m),
+            Price(now.AddHours(2.5), now.AddHours(3.5), 0.2m)
+        };
+        var html = WebUtility.HtmlDecode(await RenderAsync<PriceChart>(new Dictionary<string, object?>
+        {
+            [nameof(PriceChart.Data)] = new PriceAreaData(intervals, now.AddHours(24), now.AddHours(24)),
+            [nameof(PriceChart.Availability)] = AreaAvailability.Available,
+            [nameof(PriceChart.NowUtc)] = now,
+            [nameof(PriceChart.DisplayTimeZone)] = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"),
+            [nameof(PriceChart.Locale)] = "nl-NL"
+        }));
+
+        Assert.Contains("Prijs om 7:00", html);
+        Assert.Contains("Goedkoopste bekend 7-9", html);
+        var desktop = html.Split("class=\"price-chart chart-mobile\"", StringSplitOptions.None)[0];
+        var mobile = html.Split("class=\"price-chart chart-mobile\"", StringSplitOptions.None)[1];
+        Assert.Contains("viewBox=\"0 0 900 300\"", desktop);
+        Assert.Contains("viewBox=\"0 0 450 300\"", mobile);
+        Assert.Contains("width=\"16.5\"", desktop);
+        Assert.Contains("width=\"8.25\"", mobile);
+        Assert.Contains("x1=\"44\"", mobile);
+    }
+
+    [Fact]
+    public async Task Reading_sparkline_keeps_the_last_fifteen_samples_and_breaks_at_missing_readings()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var html = await RenderAsync<ReadingCard>(new Dictionary<string, object?>
+        {
+            [nameof(ReadingCard.Title)] = "Net power",
+            [nameof(ReadingCard.Measurement)] = Measurement(EnergyRole.GridImportPower, 0m, MeasurementUnit.Watt, now),
+            [nameof(ReadingCard.AreaAvailability)] = AreaAvailability.Available,
+            [nameof(ReadingCard.Locale)] = "en-US",
+            [nameof(ReadingCard.History)] = Enumerable.Range(0, 20)
+                .Select(index => new PowerSample(now.AddMinutes(index - 20), index == 10 ? null : index - 10m)).ToArray()
+        });
+
+        Assert.Contains("aria-label=\"Last 15 readings\"", html);
+        Assert.Contains("<path d=\"M2,28 L", html);
+        Assert.Contains(" M64.57,16.86", html);
+        Assert.Contains("L148,2", html);
+        Assert.DoesNotContain("circle", html);
+    }
+
+    [Fact]
+    public async Task Reading_sparkline_shows_zero_as_a_flat_line_and_history_failure_keeps_current_value()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var parameters = new Dictionary<string, object?>
+        {
+            [nameof(ReadingCard.Title)] = "Solar",
+            [nameof(ReadingCard.Measurement)] = Measurement(EnergyRole.SolarProductionPower, 0m, MeasurementUnit.Watt, now),
+            [nameof(ReadingCard.AreaAvailability)] = AreaAvailability.Available,
+            [nameof(ReadingCard.Locale)] = "en-US",
+            [nameof(ReadingCard.History)] = new[] { new PowerSample(now.AddMinutes(-1), 0m), new PowerSample(now, 0m) }
+        };
+        var html = await RenderAsync<ReadingCard>(parameters);
+        Assert.Contains("d=\"M2,15 L148,15\"", html);
+
+        parameters[nameof(ReadingCard.HistoryUnavailable)] = true;
+        var failedHistory = await RenderAsync<ReadingCard>(parameters);
+        Assert.Contains("Reading history unavailable", failedHistory);
+        Assert.Contains("0 <span class=\"reading-unit\">W", failedHistory);
+        Assert.DoesNotContain("reading-sparkline", failedHistory);
+    }
 
     private static Measurement Measurement(EnergyRole role, decimal value, MeasurementUnit unit, DateTimeOffset at) =>
         new(role, value, unit, MeasurementAvailability.Available, "Synthetic", at, at);

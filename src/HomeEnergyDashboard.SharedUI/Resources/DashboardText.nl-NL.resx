@@ -5,8 +5,6 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="DashboardTitle" xml:space="preserve"><value>Energiemonitor</value></data>
-  <data name="BrandTitle" xml:space="preserve"><value>Thuis</value></data>
-  <data name="DashboardIntro" xml:space="preserve"><value>Actuele metingen en gepubliceerde elektriciteitsprijzen</value></data>
   <data name="DisconnectedTitle" xml:space="preserve"><value>Dashboard niet verbonden</value></data>
   <data name="DisconnectedReadings" xml:space="preserve"><value>De verbinding met de server is verbroken. De metingen zijn niet meer actueel.</value></data>
   <data name="Reconnecting" xml:space="preserve"><value>Verbinding herstellen...</value></data>
@@ -54,7 +52,7 @@
   <data name="GridExport" xml:space="preserve"><value>Teruglevering</value></data>
   <data name="VehicleCharging" xml:space="preserve"><value>Voertuig laden</value></data>
   <data name="VehicleBattery" xml:space="preserve"><value>Voertuigaccu</value></data>
-  <data name="Vehicle" xml:space="preserve"><value>Voertuig</value></data>
+  <data name="Vehicle" xml:space="preserve"><value>Auto</value></data>
   <data name="ElectricityFlow" xml:space="preserve"><value>Elektriciteitsstroom</value></data>
   <data name="PowerFlowStatus" xml:space="preserve"><value>Stroomrichting</value></data>
   <data name="FlowGrid" xml:space="preserve"><value>Net</value></data>
@@ -73,6 +71,11 @@
   <data name="Currency" xml:space="preserve"><value>gemengde valuta</value></data>
   <data name="CurrentPrice" xml:space="preserve"><value>Huidige prijs</value></data>
   <data name="NextPrice" xml:space="preserve"><value>Eerstvolgende gepubliceerde prijs</value></data>
+  <data name="PriceAt" xml:space="preserve"><value>Prijs om {0}</value></data>
+  <data name="CheapestAt" xml:space="preserve"><value>Goedkoopste {0}-{1}</value></data>
+  <data name="CheapestKnownAt" xml:space="preserve"><value>Goedkoopste bekend {0}-{1}</value></data>
+  <data name="PowerHistory" xml:space="preserve"><value>Laatste {0} metingen</value></data>
+  <data name="PowerHistoryUnavailable" xml:space="preserve"><value>Meetgeschiedenis niet beschikbaar</value></data>
   <data name="CurrentDay" xml:space="preserve"><value>Vandaag</value></data>
   <data name="Rolling24Hours" xml:space="preserve"><value>Komende 24 uur</value></data>
   <data name="Cheapest" xml:space="preserve"><value>Goedkoopste interval</value></data>

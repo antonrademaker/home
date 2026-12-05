@@ -24,17 +24,7 @@ public sealed partial class HomeAssistantEnergyDataSource(
         {
             EnergyArea.Prices => await ReadPriceAreaAsync(options, cancellationToken),
             EnergyArea.Solar => await ReadSolarAreaAsync(options, cancellationToken),
-            EnergyArea.Grid => new GridAreaData(
-                await ReadMeasurementAsync(
-                    options,
-                    EnergyRole.GridImportPower,
-                    MeasurementUnit.Watt,
-                    cancellationToken),
-                await ReadMeasurementAsync(
-                    options,
-                    EnergyRole.GridExportPower,
-                    MeasurementUnit.Watt,
-                    cancellationToken)),
+            EnergyArea.Grid => await ReadGridAreaAsync(options, cancellationToken),
             EnergyArea.Vehicle => new VehicleAreaData(
                 await ReadMeasurementAsync(
                     options,

@@ -5,8 +5,6 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="DashboardTitle" xml:space="preserve"><value>Home energy dashboard</value></data>
-  <data name="BrandTitle" xml:space="preserve"><value>Thuis</value></data>
-  <data name="DashboardIntro" xml:space="preserve"><value>Current readings and published electricity prices</value></data>
   <data name="DisconnectedTitle" xml:space="preserve"><value>Dashboard disconnected</value></data>
   <data name="DisconnectedReadings" xml:space="preserve"><value>The server connection was lost. Readings are no longer live.</value></data>
   <data name="Reconnecting" xml:space="preserve"><value>Trying to reconnect...</value></data>
@@ -54,7 +52,7 @@
   <data name="GridExport" xml:space="preserve"><value>Grid export</value></data>
   <data name="VehicleCharging" xml:space="preserve"><value>Vehicle charging</value></data>
   <data name="VehicleBattery" xml:space="preserve"><value>Vehicle battery</value></data>
-  <data name="Vehicle" xml:space="preserve"><value>Vehicle</value></data>
+  <data name="Vehicle" xml:space="preserve"><value>Car</value></data>
   <data name="ElectricityFlow" xml:space="preserve"><value>Electricity flow</value></data>
   <data name="PowerFlowStatus" xml:space="preserve"><value>Flow direction</value></data>
   <data name="FlowGrid" xml:space="preserve"><value>Grid</value></data>
@@ -73,6 +71,11 @@
   <data name="Currency" xml:space="preserve"><value>mixed currency</value></data>
   <data name="CurrentPrice" xml:space="preserve"><value>Current price</value></data>
   <data name="NextPrice" xml:space="preserve"><value>Next published price</value></data>
+  <data name="PriceAt" xml:space="preserve"><value>Price at {0}</value></data>
+  <data name="CheapestAt" xml:space="preserve"><value>Cheapest {0}-{1}</value></data>
+  <data name="CheapestKnownAt" xml:space="preserve"><value>Cheapest known {0}-{1}</value></data>
+  <data name="PowerHistory" xml:space="preserve"><value>Last {0} readings</value></data>
+  <data name="PowerHistoryUnavailable" xml:space="preserve"><value>Reading history unavailable</value></data>
   <data name="CurrentDay" xml:space="preserve"><value>Today</value></data>
   <data name="Rolling24Hours" xml:space="preserve"><value>Next 24 hours</value></data>
   <data name="Cheapest" xml:space="preserve"><value>Cheapest interval</value></data>

@@ -7,6 +7,7 @@
     <BasePath />
     <ResourcePreloader />
     <meta name="theme-color" content="#101a1c" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Energy" />
@@ -24,6 +25,7 @@
     <Routes @rendermode="InteractiveServer" />
     <ReconnectModal />
     <script src="register-service-worker.js"></script>
+    <script src="@Assets["chart-scroll.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 

@@ -19,6 +19,17 @@
         var isStale = AreaAvailability == AreaAvailability.Stale ||
                       reading.Availability == MeasurementAvailability.Stale;
         <p class="reading-value">@formattedValue <span class="reading-unit">@unit</span></p>
+        @if (HistoryUnavailable)
+        {
+            <p class="reading-detail">@DashboardText.Get("PowerHistoryUnavailable", Locale)</p>
+        }
+        else if (History is { Count: >= 2 } && History.TakeLast(15).Count(sample => sample.Watts is not null) >= 2)
+        {
+            <svg class="reading-sparkline" viewBox="0 0 150 30" preserveAspectRatio="none"
+                 role="img" aria-label="@string.Format(CultureInfo.GetCultureInfo(Locale), DashboardText.Get("PowerHistory", Locale), Math.Min(15, History.Count))">
+                <path d="@SparklinePath()" />
+            </svg>
+        }
         @if (isStale)
         {
             <p class="reading-detail">
@@ -37,6 +48,33 @@
     [Parameter] public DateTimeOffset? RetrievedAtUtc { get; set; }
     [Parameter] public DateTimeOffset NowUtc { get; set; }
     [Parameter] public string Locale { get; set; } = "nl-NL";
+    [Parameter] public IReadOnlyList<PowerSample>? History { get; set; }
+    [Parameter] public bool HistoryUnavailable { get; set; }
+
+    private string SparklinePath()
+    {
+        var samples = History!.TakeLast(15).ToArray();
+        var values = samples.Where(sample => sample.Watts is not null).Select(sample => sample.Watts!.Value).ToArray();
+        var minimum = values.Min();
+        var maximum = values.Max();
+        var commands = new List<string>();
+        var connected = false;
+        for (var index = 0; index < samples.Length; index++)
+        {
+            if (samples[index].Watts is not { } watts)
+            {
+                connected = false;
+                continue;
+            }
+
+            var x = 2m + index * 146m / (samples.Length - 1);
+            var y = maximum == minimum ? 15m : 28m - (watts - minimum) / (maximum - minimum) * 26m;
+            commands.Add($"{(connected ? "L" : "M")}{x.ToString("0.##", CultureInfo.InvariantCulture)},{y.ToString("0.##", CultureInfo.InvariantCulture)}");
+            connected = true;
+        }
+
+        return string.Join(' ', commands);
+    }
 
     private ReadingDisplayValue? EffectiveReading
     {

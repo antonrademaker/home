@@ -11,6 +11,8 @@ public sealed record SolarAreaData(
     Measurement ProductionPower,
     IReadOnlyList<Forecast> Forecasts) : EnergyAreaData(EnergyArea.Solar)
 {
+    public IReadOnlyList<PowerSample> PowerHistory { get; init; } = [];
+    public bool PowerHistoryUnavailable { get; init; }
     public decimal? RemainingTodayKilowattHours { get; init; }
     public decimal? TomorrowKilowattHours { get; init; }
     public IReadOnlyList<SolarWeatherHour> Weather { get; init; } = [];
@@ -23,7 +25,11 @@ public sealed record SolarAreaData(
 
 public sealed record GridAreaData(
     Measurement ImportPower,
-    Measurement ExportPower) : EnergyAreaData(EnergyArea.Grid);
+    Measurement ExportPower) : EnergyAreaData(EnergyArea.Grid)
+{
+    public IReadOnlyList<PowerSample> NetPowerHistory { get; init; } = [];
+    public bool PowerHistoryUnavailable { get; init; }
+}
 
 public sealed record VehicleAreaData(
     Measurement ChargingPower,

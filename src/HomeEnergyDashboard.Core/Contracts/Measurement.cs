@@ -1,5 +1,7 @@
 namespace HomeEnergyDashboard.Core.Contracts;
 
+public sealed record PowerSample(DateTimeOffset TimestampUtc, decimal? Watts);
+
 public enum MeasurementAvailability
 {
     Available,
