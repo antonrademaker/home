@@ -40,6 +40,8 @@ src/HomeEnergyDashboard.Infrastructure/Data/**
 !src/HomeEnergyDashboard.Infrastructure/Data/EnergyDataUnavailableException.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/EnergyPollingService.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEnergyDataSource.cs
+!src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantDashboardReadings.cs
+!src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEnergyUsage.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEntityClient.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantPowerHistory.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantSolarData.cs
@@ -50,6 +52,7 @@ src/HomeEnergyDashboard.SharedUI/**
 !src/HomeEnergyDashboard.SharedUI/HomeEnergyDashboard.SharedUI.csproj
 !src/HomeEnergyDashboard.SharedUI/CurrentPriceCard.razor
 !src/HomeEnergyDashboard.SharedUI/DashboardView.razor
+!src/HomeEnergyDashboard.SharedUI/EnergyUsageChart.razor
 !src/HomeEnergyDashboard.SharedUI/ForecastCard.razor
 !src/HomeEnergyDashboard.SharedUI/PowerFlowIndicator.razor
 !src/HomeEnergyDashboard.SharedUI/PriceChart.razor
@@ -57,6 +60,7 @@ src/HomeEnergyDashboard.SharedUI/**
 !src/HomeEnergyDashboard.SharedUI/ReadingCard.razor
 !src/HomeEnergyDashboard.SharedUI/ReadingDisplayValue.cs
 !src/HomeEnergyDashboard.SharedUI/SolarForecastPanel.razor
+!src/HomeEnergyDashboard.SharedUI/TrendChart.razor
 !src/HomeEnergyDashboard.SharedUI/_Imports.razor
 !src/HomeEnergyDashboard.SharedUI/Resources/
 src/HomeEnergyDashboard.SharedUI/Resources/**

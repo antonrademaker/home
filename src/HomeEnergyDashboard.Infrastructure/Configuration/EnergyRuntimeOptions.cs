@@ -11,6 +11,14 @@ public sealed class EnergyRuntimeOptions
     public PollingRuntimeOptions Polling { get; set; } = new();
     public PresentationRuntimeOptions Presentation { get; set; } = new();
     public SolarRuntimeOptions Solar { get; set; } = new();
+    public List<string> CoolingAdviceInputs { get; set; } = [];
+    public EnergyUsageRuntimeOptions EnergyUsage { get; set; } = new();
+}
+
+public sealed class EnergyUsageRuntimeOptions
+{
+    public List<string> ImportEntities { get; set; } = [];
+    public List<string> ExportEntities { get; set; } = [];
 }
 
 public sealed class SolarRuntimeOptions
@@ -32,6 +40,7 @@ public sealed class PollingRuntimeOptions
     public int SolarSeconds { get; set; } = 30;
     public int GridSeconds { get; set; } = 15;
     public int VehicleSeconds { get; set; } = 30;
+    public int WeatherSeconds { get; set; } = 30;
 }
 
 public sealed class PresentationRuntimeOptions
@@ -41,4 +50,5 @@ public sealed class PresentationRuntimeOptions
     public string Locale { get; set; } = "nl-NL";
     public string TimeZone { get; set; } = "UTC";
     public decimal ExpensivePriceCutoff { get; set; } = DefaultExpensivePriceCutoff;
+    public string? CoolingAdviceExplanation { get; set; }
 }

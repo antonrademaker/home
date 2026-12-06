@@ -1,0 +1,205 @@
+@if (Data is { EnergyTodayConfigured: false })
+{
+    return;
+}
+<section class="energy-today" aria-labelledby="energy-today-heading">
+    <div class="section-heading">
+        <h2 id="energy-today-heading">@DashboardText.Get("EnergyToday", Locale)</h2>
+    </div>
+    @if (Data is not { } grid)
+    {
+        <p class="reading-detail">@DashboardText.Get(Availability == AreaAvailability.Loading ? "Loading" : "Unavailable", Locale)</p>
+    }
+    else if (grid.EnergyTodayUnavailable)
+    {
+        <p class="reading-detail">@DashboardText.Get("PowerHistoryUnavailable", Locale)</p>
+    }
+    else if (grid.EnergyToday.Count == 0)
+    {
+        <p class="reading-detail">@DashboardText.Get("EnergyTodayEmpty", Locale)</p>
+    }
+    else
+    {
+        var hours = grid.EnergyToday;
+        var hasSolar = hours.Any(hour => hour.SolarKilowattHours is not null);
+        <ul class="energy-legend">
+            <li class="energy-import"><span>@DashboardText.Get("EnergyFromGrid", Locale)</span> <strong>@FormatTotal(hours.Sum(hour => hour.ImportedKilowattHours))</strong></li>
+            @if (hasSolar)
+            {
+                <li class="energy-solar"><span>@DashboardText.Get("EnergySolarUsed", Locale)</span> <strong>@(hours.All(hour => hour.SolarUsedKilowattHours is not null) ? FormatTotal(hours.Sum(hour => hour.SolarUsedKilowattHours!.Value)) : DashboardText.Get("Unavailable", Locale))</strong></li>
+            }
+            <li class="energy-export"><span>@DashboardText.Get("EnergyExported", Locale)</span> <strong>@FormatTotal(hours.Sum(hour => hour.ExportedKilowattHours))</strong></li>
+        </ul>
+        <div class="energy-plot">
+            <div class="energy-y-axis" aria-hidden="true">
+                <span style="top: @Percent(Y(TopValue))">@FormatValue(TopValue) kWh</span>
+                @if (FormatValue(BottomValue) != "0")
+                {
+                    <span style="top: @Percent(Y(-BottomValue))">-@FormatValue(BottomValue)</span>
+                }
+            </div>
+            <div class="energy-plot-area">
+                <svg class="energy-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="@DashboardText.Get("EnergyToday", Locale)">
+                    <line x1="0" y1="@Format(Y(TopValue))" x2="100" y2="@Format(Y(TopValue))" class="chart-grid" vector-effect="non-scaling-stroke" />
+                    @foreach (var hour in hours)
+                    {
+                        var x = X(hour.StartUtc) + SlotWidth * 0.1m;
+                        var solarUsed = hour.SolarUsedKilowattHours ?? 0m;
+                        var priceFill = HourPrice(hour) is { } price ? $"fill: {PriceColorScale.ColorForPrice(price.Value, PriceColorCutoff)}" : null;
+                        <g>
+                            <title>@BarTitle(hour)</title>
+                            <rect class="energy-bar-import" style="@priceFill" x="@Format(x)" width="@Format(BarWidth)" y="@Format(Y(hour.ImportedKilowattHours))" height="@Format(Y(0) - Y(hour.ImportedKilowattHours))" />
+                            <rect class="energy-bar-solar" x="@Format(x)" width="@Format(BarWidth)" y="@Format(Y(hour.ImportedKilowattHours + solarUsed))" height="@Format(Y(hour.ImportedKilowattHours) - Y(hour.ImportedKilowattHours + solarUsed))" />
+                            <rect class="energy-bar-export" style="@priceFill" x="@Format(x)" width="@Format(BarWidth)" y="@Format(Y(0))" height="@Format(Y(-hour.ExportedKilowattHours) - Y(0))" />
+                        </g>
+                    }
+                    <line x1="0" y1="@Format(Y(0))" x2="100" y2="@Format(Y(0))" class="chart-axis" vector-effect="non-scaling-stroke" />
+                </svg>
+                <div class="energy-x-axis" aria-hidden="true">
+                    @foreach (var tick in new[] { 0, 6, 12, 18 })
+                    {
+                        var instant = DayStart.AddHours(tick);
+                        @if (instant < DayEnd)
+                        {
+                            <span style="left: @Percent(X(instant))">@FormatHour(instant)</span>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+        <details class="trend-values">
+            <summary>@DashboardText.Get("ReadingDetails", Locale)</summary>
+            <div class="interval-table-scroll">
+                <table class="interval-table">
+                    <thead>
+                        <tr>
+                            <th>@DashboardText.Get("LocalTime", Locale)</th>
+                            <th>@DashboardText.Get("EnergyFromGrid", Locale)</th>
+                            @if (hasSolar)
+                            {
+                                <th>@DashboardText.Get("EnergySolarUsed", Locale)</th>
+                            }
+                            <th>@DashboardText.Get("EnergyExported", Locale)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var hour in hours)
+                        {
+                            <tr>
+                                <td>@FormatHour(hour.StartUtc)</td>
+                                <td>@FormatValue(hour.ImportedKilowattHours)</td>
+                                @if (hasSolar)
+                                {
+                                    <td>@(hour.SolarUsedKilowattHours is { } used ? FormatValue(used) : DashboardText.Get("Unavailable", Locale))</td>
+                                }
+                                <td>@FormatValue(hour.ExportedKilowattHours)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+</section>
+
+@code {
+    private const decimal ChartTop = 4m;
+    private const decimal ChartBottom = 100m;
+
+    [Parameter] public GridAreaData? Data { get; set; }
+    [Parameter] public AreaAvailability Availability { get; set; } = AreaAvailability.Loading;
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+    [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
+    [Parameter] public PriceAreaData? Prices { get; set; }
+    [Parameter] public decimal PriceColorCutoff { get; set; } = PriceColorScale.DefaultExpensiveCutoff;
+
+    private IReadOnlyList<EnergyUsageHour> Hours => Data?.EnergyToday ?? [];
+
+    private DateOnly Day => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Hours[0].StartUtc, DisplayTimeZone).DateTime);
+    private DateTimeOffset DayStart => SolarComparisonBuilder.LocalMidnight(Day, DisplayTimeZone);
+    private DateTimeOffset DayEnd => SolarComparisonBuilder.LocalMidnight(Day.AddDays(1), DisplayTimeZone);
+    private decimal HoursInDay => (decimal)(DayEnd - DayStart).TotalHours;
+    private decimal SlotWidth => 100m / HoursInDay;
+    private decimal BarWidth => SlotWidth * 0.8m;
+    private decimal TopValue => Math.Max(0.1m, Hours.Max(hour => hour.ImportedKilowattHours + (hour.SolarUsedKilowattHours ?? 0m)));
+    private decimal BottomValue => Hours.Max(hour => hour.ExportedKilowattHours);
+
+    private decimal X(DateTimeOffset timestamp) =>
+        (decimal)(timestamp - DayStart).TotalHours * SlotWidth;
+
+    private decimal Y(decimal kilowattHours) =>
+        ChartTop + (TopValue - kilowattHours) / (TopValue + BottomValue) * (ChartBottom - ChartTop);
+
+    private static string Format(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Percent(decimal value) => $"{Format(value)}%";
+    private string FormatValue(decimal value) => value.ToString("0.##", CultureInfo.GetCultureInfo(Locale));
+    private string FormatTotal(decimal value) => $"{value.ToString("0.0", CultureInfo.GetCultureInfo(Locale))} kWh";
+    private string FormatHour(DateTimeOffset timestamp)
+    {
+        var local = TimeZoneInfo.ConvertTime(timestamp, DisplayTimeZone);
+        var text = local.ToString("HH:mm", CultureInfo.GetCultureInfo(Locale));
+        return DisplayTimeZone.IsAmbiguousTime(local.DateTime) ? $"{text} {local:zzz}" : text;
+    }
+
+    private (decimal Value, string Currency)? HourPrice(EnergyUsageHour hour)
+    {
+        var end = hour.StartUtc.AddHours(1);
+        var intervals = Prices?.Intervals
+            .Where(interval => interval.StartUtc < end && interval.EndUtc > hour.StartUtc)
+            .OrderBy(interval => interval.StartUtc)
+            .ToArray() ?? [];
+        var coveredUntil = hour.StartUtc;
+        var weightedPrice = 0m;
+        string? currency = null;
+        PricingBasis? basis = null;
+        foreach (var interval in intervals)
+        {
+            var start = interval.StartUtc > hour.StartUtc ? interval.StartUtc : hour.StartUtc;
+            var segmentEnd = interval.EndUtc < end ? interval.EndUtc : end;
+            if (!PriceFormatting.IsAvailable(interval) || interval.ValuePerKilowattHour is not { } value ||
+                start != coveredUntil ||
+                (currency is not null && (!string.Equals(currency, interval.Currency, StringComparison.OrdinalIgnoreCase) ||
+                    basis != interval.PricingBasis)))
+            {
+                return null;
+            }
+
+            currency = interval.Currency;
+            basis = interval.PricingBasis;
+            weightedPrice += value * (segmentEnd - start).Ticks;
+            coveredUntil = segmentEnd;
+        }
+
+        return currency is not null && coveredUntil == end
+            ? (weightedPrice / TimeSpan.TicksPerHour, currency) : null;
+    }
+
+    private string BarTitle(EnergyUsageHour hour)
+    {
+        var parts = new List<string>
+        {
+            FormatHour(hour.StartUtc),
+            $"{DashboardText.Get("EnergyFromGrid", Locale)}: {FormatValue(hour.ImportedKilowattHours)} kWh"
+        };
+        if (hour.SolarUsedKilowattHours is { } used)
+        {
+            parts.Add($"{DashboardText.Get("EnergySolarUsed", Locale)}: {FormatValue(used)} kWh");
+        }
+        else if (Hours.Any(item => item.SolarUsedKilowattHours is not null))
+        {
+            parts.Add($"{DashboardText.Get("EnergySolarUsed", Locale)}: {DashboardText.Get("Unavailable", Locale)}");
+        }
+
+        parts.Add($"{DashboardText.Get("EnergyExported", Locale)}: {FormatValue(hour.ExportedKilowattHours)} kWh");
+        if (HourPrice(hour) is { } price)
+        {
+            parts.Add($"{PriceFormatting.FormatCurrencyAmount(price.Value, price.Currency, Locale, 3)}/kWh");
+        }
+        else
+        {
+            parts.Add($"{DashboardText.Get("IntervalPrice", Locale)}: {DashboardText.Get("Unavailable", Locale)}");
+        }
+
+        return string.Join(" · ", parts);
+    }
+}

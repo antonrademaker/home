@@ -96,17 +96,36 @@ public sealed partial class HomeAssistantEnergyDataSource
                     OptionalNumber(period, "cloud_coverage")));
             }
 
-            var metadata = await entityClient.ReadWeatherMetadataAsync(id, cancellationToken);
-            if (metadata.TemperatureUnit is not ("°C" or "°F"))
+            var temperatureUnit = await entityClient.ReadWeatherMetadataAsync(id, cancellationToken);
+            if (temperatureUnit is not ("°C" or "°F"))
             {
                 throw new EnergyDataUnavailableException("unsupported-weather-temperature-unit");
             }
 
-            return new SolarWeatherData(hours.Select(hour => metadata.TemperatureUnit == "°F" &&
+            return new SolarWeatherData(hours.Select(hour => temperatureUnit == "°F" &&
                 hour.TemperatureCelsius is { } fahrenheit
                 ? hour with { TemperatureCelsius = (fahrenheit - 32m) * 5m / 9m }
-                : hour).ToArray(), metadata.Attribution);
+                : hour).ToArray());
         }, "SolarWeatherIssue", issues, cancellationToken);
+        if (weather is not null &&
+            configuration.TryGetEntityId(options, EnergyRole.WeatherCloudForecast, out var cloudForecastId))
+        {
+            var cloudHours = await ReadSolarPartAsync(
+                () => ReadHourlyCloudCoverageAsync(cloudForecastId, cancellationToken),
+                "SolarCloudForecastIssue", issues, cancellationToken);
+            if (cloudHours is not null)
+            {
+                var cloudCoverage = cloudHours.ToDictionary(hour => hour.StartUtc, hour => hour.CloudCoveragePercent);
+                weather = weather with
+                {
+                    Hours = weather.Hours.Select(hour => hour.CloudCoveragePercent is not null
+                        ? hour
+                        : cloudCoverage.TryGetValue(hour.StartUtc, out var cloud)
+                            ? hour with { CloudCoveragePercent = cloud }
+                            : hour).ToArray()
+                };
+            }
+        }
 
         TimeZoneInfo timeZone;
         try
@@ -242,7 +261,6 @@ public sealed partial class HomeAssistantEnergyDataSource
             RemainingTodayKilowattHours = remaining?.Value,
             TomorrowKilowattHours = tomorrow?.Value,
             Weather = weather?.Hours ?? [],
-            WeatherAttribution = weather?.Attribution,
             ActualEnergy = actual ?? [],
             Baselines = baselines ?? [],
             ForecastRetrievedAtUtc = forecasts is null ? null : now,
@@ -269,6 +287,43 @@ public sealed partial class HomeAssistantEnergyDataSource
             "MWh" => value * 1000m,
             _ => throw new EnergyDataUnavailableException("unsupported-solar-energy-unit")
         });
+    }
+
+    private async Task<IReadOnlyList<SolarWeatherHour>> ReadHourlyCloudCoverageAsync(
+        string entityId, CancellationToken cancellationToken)
+    {
+        var response = await entityClient.ReadHourlyWeatherAsync(entityId, cancellationToken);
+        if (!response.TryGetProperty(entityId, out var entity) || entity.ValueKind != JsonValueKind.Object ||
+            !entity.TryGetProperty("forecast", out var periods) || periods.ValueKind != JsonValueKind.Array)
+        {
+            throw new EnergyDataUnavailableException("invalid-weather-cloud-forecast");
+        }
+
+        var hours = new List<SolarWeatherHour>();
+        foreach (var period in periods.EnumerateArray())
+        {
+            if (period.ValueKind != JsonValueKind.Object || !period.TryGetProperty("datetime", out var timestamp) ||
+                !TryParseExplicitOffset(timestamp, out var start))
+            {
+                throw new EnergyDataUnavailableException("invalid-weather-cloud-forecast");
+            }
+
+            var cloudCoverage = OptionalNumber(period, "cloud_coverage");
+            if (cloudCoverage is < 0 or > 100)
+            {
+                throw new EnergyDataUnavailableException("invalid-weather-cloud-forecast");
+            }
+
+            hours.Add(new SolarWeatherHour(start, null, null, cloudCoverage));
+        }
+
+        if (hours.Count == 0 || !hours.Any(hour => hour.CloudCoveragePercent is not null) ||
+            hours.Select(hour => hour.StartUtc).Distinct().Count() != hours.Count)
+        {
+            throw new EnergyDataUnavailableException("invalid-weather-cloud-forecast");
+        }
+
+        return hours;
     }
 
     private async Task<T?> ReadSolarPartAsync<T>(
@@ -332,5 +387,5 @@ public sealed partial class HomeAssistantEnergyDataSource
     }
 
     private sealed record SolarSummaryValue(decimal Value);
-    private sealed record SolarWeatherData(IReadOnlyList<SolarWeatherHour> Hours, string? Attribution);
+    private sealed record SolarWeatherData(IReadOnlyList<SolarWeatherHour> Hours);
 }

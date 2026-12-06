@@ -35,6 +35,7 @@
   <data name="SolarCaptured" xml:space="preserve"><value>Vastgelegd op</value></data>
   <data name="SolarForecastIssue" xml:space="preserve"><value>Een deel van de zonvoorspelling is niet beschikbaar.</value></data>
   <data name="SolarWeatherIssue" xml:space="preserve"><value>De weersverwachting is niet beschikbaar. Zongegevens blijven zichtbaar.</value></data>
+  <data name="SolarCloudForecastIssue" xml:space="preserve"><value>De uurlijkse bewolkingsverwachting is niet beschikbaar. De overige weersverwachting blijft zichtbaar.</value></data>
   <data name="SolarActualIssue" xml:space="preserve"><value>Werkelijke uurproductie is niet beschikbaar.</value></data>
   <data name="SolarBaselineIssue" xml:space="preserve"><value>Het archief met vaste voorspellingen is nog niet beschikbaar.</value></data>
   <data name="WeatherSunny" xml:space="preserve"><value>Zonnig</value></data>
@@ -47,7 +48,29 @@
   <data name="WeatherStorm" xml:space="preserve"><value>Onweer</value></data>
   <data name="WeatherWindy" xml:space="preserve"><value>Winderig</value></data>
   <data name="WeatherHail" xml:space="preserve"><value>Hagel</value></data>
-  <data name="NetPower" xml:space="preserve"><value>Netvermogen</value></data>
+  <data name="NetPower" xml:space="preserve"><value>Netafname / teruglevering</value></data>
+  <data name="CurrentReadings" xml:space="preserve"><value>Actueel</value></data>
+  <data name="VehicleRange" xml:space="preserve"><value>Actieradius</value></data>
+  <data name="VehicleClimateActive" xml:space="preserve"><value>Klimaat actief</value></data>
+  <data name="BatteryLast24Hours" xml:space="preserve"><value>Accu · laatste 24 uur</value></data>
+  <data name="CurrentWeather" xml:space="preserve"><value>Actueel weer</value></data>
+  <data name="OutsideTemperature" xml:space="preserve"><value>Buitentemperatuur</value></data>
+  <data name="RainRate" xml:space="preserve"><value>Regenintensiteit</value></data>
+  <data name="OpenWindowsForCooling" xml:space="preserve"><value>Ramen openen voor koeling</value></data>
+  <data name="Calculated" xml:space="preserve"><value>Berekend</value></data>
+  <data name="CoolingAdviceDetail" xml:space="preserve"><value>Berekend advies uit Home Assistant, geen directe meting. De voorwaarden staan in de Home Assistant-configuratie.</value></data>
+  <data name="CurrentValues" xml:space="preserve"><value>Actuele waarden</value></data>
+  <data name="StateOn" xml:space="preserve"><value>Aan</value></data>
+  <data name="StateOff" xml:space="preserve"><value>Uit</value></data>
+  <data name="CoolingRecommended" xml:space="preserve"><value>Aanbevolen</value></data>
+  <data name="CoolingNotRecommended" xml:space="preserve"><value>Niet aanbevolen</value></data>
+  <data name="Active" xml:space="preserve"><value>Ja</value></data>
+  <data name="Inactive" xml:space="preserve"><value>Nee</value></data>
+  <data name="Last24Hours" xml:space="preserve"><value>Laatste 24 uur</value></data>
+  <data name="ReadingDetails" xml:space="preserve"><value>Meetwaarden bekijken</value></data>
+  <data name="UnitKilometer" xml:space="preserve"><value>km</value></data>
+  <data name="UnitCelsius" xml:space="preserve"><value>°C</value></data>
+  <data name="UnitMillimetersPerHour" xml:space="preserve"><value>mm/h</value></data>
   <data name="GridImport" xml:space="preserve"><value>Netafname</value></data>
   <data name="GridExport" xml:space="preserve"><value>Teruglevering</value></data>
   <data name="VehicleCharging" xml:space="preserve"><value>Voertuig laden</value></data>
@@ -64,6 +87,14 @@
   <data name="FlowNoGridFlow" xml:space="preserve"><value>Geen uitwisseling met het net</value></data>
   <data name="FlowUnavailable" xml:space="preserve"><value>Stroomrichting niet beschikbaar</value></data>
   <data name="FlowLoading" xml:space="preserve"><value>Stroomrichting laden</value></data>
+  <data name="FlowEstimatedHomeUse" xml:space="preserve"><value>Geschat woningverbruik</value></data>
+  <data name="LastReadings" xml:space="preserve"><value>Laatste 15 metingen</value></data>
+  <data name="EnergyToday" xml:space="preserve"><value>Energie vandaag</value></data>
+  <data name="EnergyTodayEmpty" xml:space="preserve"><value>Nog geen uurgegevens vandaag</value></data>
+  <data name="EnergyFromGrid" xml:space="preserve"><value>Van net</value></data>
+  <data name="EnergySolarUsed" xml:space="preserve"><value>Zon direct gebruikt</value></data>
+  <data name="EnergyExported" xml:space="preserve"><value>Teruggeleverd</value></data>
+  <data name="FlowDetail" xml:space="preserve"><value>Geschat als zonneproductie plus netafname min teruglevering.</value></data>
   <data name="FlowStale" xml:space="preserve"><value>De stroommeting kan verouderd zijn</value></data>
   <data name="ElectricityPrices" xml:space="preserve"><value>Elektriciteitsprijzen</value></data>
   <data name="PriceAxisTitle" xml:space="preserve"><value>Prijs ({0}/kWh)</value></data>

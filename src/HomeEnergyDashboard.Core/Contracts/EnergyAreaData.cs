@@ -16,7 +16,6 @@ public sealed record SolarAreaData(
     public decimal? RemainingTodayKilowattHours { get; init; }
     public decimal? TomorrowKilowattHours { get; init; }
     public IReadOnlyList<SolarWeatherHour> Weather { get; init; } = [];
-    public string? WeatherAttribution { get; init; }
     public IReadOnlyList<SolarEnergyHour> ActualEnergy { get; init; } = [];
     public IReadOnlyList<SolarForecastSnapshot> Baselines { get; init; } = [];
     public IReadOnlyList<string> Issues { get; init; } = [];
@@ -29,11 +28,44 @@ public sealed record GridAreaData(
 {
     public IReadOnlyList<PowerSample> NetPowerHistory { get; init; } = [];
     public bool PowerHistoryUnavailable { get; init; }
+    public bool EnergyTodayConfigured { get; init; }
+    public bool EnergyTodayUnavailable { get; init; }
+    public IReadOnlyList<EnergyUsageHour> EnergyToday { get; init; } = [];
+}
+
+public sealed record EnergyUsageHour(
+    DateTimeOffset StartUtc,
+    decimal ImportedKilowattHours,
+    decimal ExportedKilowattHours,
+    decimal? SolarKilowattHours)
+{
+    public decimal? SolarUsedKilowattHours => SolarKilowattHours is { } solar
+        ? Math.Max(0m, solar - ExportedKilowattHours) : null;
 }
 
 public sealed record VehicleAreaData(
     Measurement ChargingPower,
-    Measurement BatteryPercentage) : EnergyAreaData(EnergyArea.Vehicle);
+    Measurement BatteryPercentage) : EnergyAreaData(EnergyArea.Vehicle)
+{
+    public Measurement? Range { get; init; }
+    public Measurement? ClimateActive { get; init; }
+    public IReadOnlyList<MeasurementSample> BatteryHistory { get; init; } = [];
+    public bool BatteryHistoryUnavailable { get; init; }
+}
+
+public sealed record WeatherAreaData(
+    Measurement OutsideTemperature,
+    Measurement RainRate,
+    Measurement OpenWindowsForCooling) : EnergyAreaData(EnergyArea.Weather)
+{
+    public IReadOnlyList<MeasurementSample> TemperatureHistory { get; init; } = [];
+    public IReadOnlyList<MeasurementSample> RainHistory { get; init; } = [];
+    public bool TemperatureHistoryUnavailable { get; init; }
+    public bool RainHistoryUnavailable { get; init; }
+    public IReadOnlyList<AdviceInput> CoolingAdviceInputs { get; init; } = [];
+}
+
+public sealed record AdviceInput(string Label, string? State, string? Unit);
 
 public sealed record AreaSnapshot<T>(
     T? Data,
@@ -45,4 +77,7 @@ public sealed record DashboardSnapshot(
     AreaSnapshot<PriceAreaData> Prices,
     AreaSnapshot<SolarAreaData> Solar,
     AreaSnapshot<GridAreaData> Grid,
-    AreaSnapshot<VehicleAreaData> Vehicle);
+    AreaSnapshot<VehicleAreaData> Vehicle)
+{
+    public AreaSnapshot<WeatherAreaData> Weather { get; init; } = new(null, AreaAvailability.Loading, null);
+}

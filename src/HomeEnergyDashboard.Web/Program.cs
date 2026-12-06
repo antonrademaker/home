@@ -48,7 +48,8 @@ app.MapGet("/health/sources", (IDashboardQuery dashboardQuery) =>
         prices = snapshot.Prices.Availability,
         solar = snapshot.Solar.Availability,
         grid = snapshot.Grid.Availability,
-        vehicle = snapshot.Vehicle.Availability
+        vehicle = snapshot.Vehicle.Availability,
+        weather = snapshot.Weather.Availability
     });
 });
 app.MapGet("/api/dashboard", (IDashboardQuery dashboardQuery) =>

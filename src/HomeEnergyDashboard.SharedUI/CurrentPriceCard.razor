@@ -1,6 +1,8 @@
 @using HomeEnergyDashboard.Core.Contracts
 
 <article class="reading-card current-price-card" style="@CurrentPriceStyle">
+    <details class="card-details">
+    <summary>
     <h3>@DashboardText.Get("CurrentPrice", Locale)</h3>
     @if (Availability == AreaAvailability.Loading && Data is null)
     {
@@ -25,6 +27,16 @@
             <p class="reading-detail">@DashboardText.Get("Stale", Locale)</p>
         }
     }
+    </summary>
+    <div class="card-detail-content">
+        @if (CurrentInterval is { } current)
+        {
+            <p class="reading-detail">@TimeZoneInfo.ConvertTime(current.StartUtc, DisplayTimeZone).ToString("HH:mm", CultureInfo.GetCultureInfo(Locale)) - @TimeZoneInfo.ConvertTime(current.EndUtc, DisplayTimeZone).ToString("HH:mm", CultureInfo.GetCultureInfo(Locale))</p>
+            <p class="reading-detail">@DashboardText.Get($"Pricing{current.PricingBasis}", Locale)</p>
+        }
+        <a href="#price-panel-title">@DashboardText.Get("ElectricityPrices", Locale)</a>
+    </div>
+    </details>
 </article>
 
 @code {
@@ -33,6 +45,7 @@
     [Parameter] public DateTimeOffset NowUtc { get; set; }
     [Parameter] public string Locale { get; set; } = "nl-NL";
     [Parameter] public decimal ExpensivePriceCutoff { get; set; } = PriceColorScale.DefaultExpensiveCutoff;
+    [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
 
     private PriceInterval? CurrentInterval => Data?.Intervals
         .Where(PriceFormatting.IsAvailable)

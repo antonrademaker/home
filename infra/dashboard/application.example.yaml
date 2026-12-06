@@ -16,6 +16,11 @@ data:
   Energy__Scenario: Normal
   Energy__Presentation__Locale: nl-NL
   Energy__Presentation__TimeZone: UTC
+  # Optional: Energy__Presentation__CoolingAdviceExplanation: Recommended when it is cooler outside than inside and dry.
+  # Optional: Energy__CoolingAdviceInputs__0: sensor.example_indoor_temperature
+  # Optional: Energy__EnergyUsage__ImportEntities__0: sensor.example_energy_import
+  # Optional: Energy__EnergyUsage__ExportEntities__0: sensor.example_energy_export
+  # Optional: Energy__EntityMappings__WeatherCloudForecast: weather.example_cloud_forecast
 ---
 apiVersion: apps/v1
 kind: Deployment

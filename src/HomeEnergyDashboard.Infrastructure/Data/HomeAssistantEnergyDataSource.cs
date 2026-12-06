@@ -25,17 +25,8 @@ public sealed partial class HomeAssistantEnergyDataSource(
             EnergyArea.Prices => await ReadPriceAreaAsync(options, cancellationToken),
             EnergyArea.Solar => await ReadSolarAreaAsync(options, cancellationToken),
             EnergyArea.Grid => await ReadGridAreaAsync(options, cancellationToken),
-            EnergyArea.Vehicle => new VehicleAreaData(
-                await ReadMeasurementAsync(
-                    options,
-                    EnergyRole.VehicleChargingPower,
-                    MeasurementUnit.Watt,
-                    cancellationToken),
-                await ReadMeasurementAsync(
-                    options,
-                    EnergyRole.VehicleBatteryPercentage,
-                    MeasurementUnit.Percent,
-                    cancellationToken)),
+            EnergyArea.Vehicle => await ReadVehicleAreaAsync(options, cancellationToken),
+            EnergyArea.Weather => await ReadWeatherAreaAsync(options, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(area))
         };
     }
@@ -181,12 +172,7 @@ public sealed partial class HomeAssistantEnergyDataSource(
 
         var state = await entityClient.ReadStateAsync(entityId, cancellationToken);
         var retrievedAt = timeProvider.GetUtcNow();
-        if (!decimal.TryParse(
-                state.State,
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out var value) ||
-            !TryNormalizeUnit(role, state.UnitOfMeasurement, value, out var normalizedValue))
+        if (!TryReadValue(role, state, out var normalizedValue))
         {
             return new Measurement(
                 role,
@@ -206,6 +192,43 @@ public sealed partial class HomeAssistantEnergyDataSource(
             "Home Assistant",
             retrievedAt,
             state.LastUpdatedUtc);
+    }
+
+    private static bool TryReadValue(EnergyRole role, HomeAssistantEntityState state, out decimal value)
+    {
+        value = 0;
+        if (role == EnergyRole.OpenWindowsForCooling)
+        {
+            if (state.State is not ("on" or "off"))
+            {
+                return false;
+            }
+
+            value = state.State == "on" ? 1 : 0;
+            return true;
+        }
+
+        if (role == EnergyRole.VehicleClimateActive)
+        {
+            // A configured HVAC mode is not evidence that climate control is running.
+            if (state.State is "unknown" or "unavailable")
+            {
+                return false;
+            }
+
+            var action = state.HvacAction;
+            if (action is not ("off" or "idle" or "heating" or "cooling" or "drying" or "fan" or "preheating") &&
+                state.State != "off")
+            {
+                return false;
+            }
+
+            value = action is "heating" or "cooling" or "drying" or "fan" or "preheating" ? 1 : 0;
+            return true;
+        }
+
+        return decimal.TryParse(state.State, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) &&
+            TryNormalizeUnit(role, state.UnitOfMeasurement, number, out value);
     }
 
     private static bool TryNormalizeUnit(
@@ -234,7 +257,13 @@ public sealed partial class HomeAssistantEnergyDataSource(
             return false;
         }
 
-        return role == EnergyRole.VehicleBatteryPercentage &&
-            sourceUnit is "%" or "percent";
+        return role switch
+        {
+            EnergyRole.VehicleBatteryPercentage => sourceUnit is "%" or "percent" && value is >= 0 and <= 100,
+            EnergyRole.VehicleRange => sourceUnit == "km" && value >= 0,
+            EnergyRole.OutsideTemperature => sourceUnit == "°C",
+            EnergyRole.RainRate => sourceUnit == "mm/h" && value >= 0,
+            _ => false
+        };
     }
 }

@@ -340,6 +340,104 @@ public sealed class HomeAssistantEntityClientTests
         Assert.Equal(2, historyCalls);
     }
 
+    [Fact]
+    public async Task Power_history_accepts_initial_state_at_microsecond_precision()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.Zero).AddTicks(1234567);
+        var handler = new CallbackHandler((request, _) =>
+        {
+            if (!request.RequestUri!.AbsolutePath.StartsWith("/api/history/", StringComparison.Ordinal))
+            {
+                return JsonResponse("""{"state":"100","attributes":{"unit_of_measurement":"W"}}""");
+            }
+
+            var start = DateTimeOffset.Parse(Uri.UnescapeDataString(request.RequestUri.AbsolutePath.Split('/')[4]));
+            var recorderStart = start.AddTicks(-(start.Ticks % 10));
+            return JsonResponse(JsonSerializer.Serialize(new[]
+            {
+                new[] { recorderStart }.Concat(Enumerable.Range(1, 15).Select(index => now.AddMinutes(index - 16)))
+                    .Select(at => new { entity_id = "sensor.synthetic_solar", state = "100", last_updated = at.ToString("O"),
+                        attributes = new { unit_of_measurement = "W" } }).ToArray()
+            }));
+        });
+        var runtime = CreateRuntime(new Dictionary<string, string?>
+        {
+            ["Energy:Mode"] = "HomeAssistant",
+            ["Energy:HomeAssistant:BaseUrl"] = "https://ha.example/",
+            ["Energy:HomeAssistant:Token"] = "synthetic-test-token",
+            ["Energy:ProviderCoverageConfirmed"] = "true",
+            ["Energy:EntityMappings:SolarProductionPower"] = "sensor.synthetic_solar"
+        });
+        var clock = new FixedTimeProvider(now);
+        var source = new HomeAssistantEnergyDataSource(
+            new HomeAssistantEntityClient(new HttpClient(handler), runtime, clock), runtime, clock);
+
+        var solar = (SolarAreaData)await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        Assert.False(solar.PowerHistoryUnavailable);
+        Assert.Equal(15, solar.PowerHistory.Count);
+    }
+
+    [Fact]
+    public async Task Energy_today_sums_meters_per_complete_hour_and_derives_directly_used_solar()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.Zero);
+        var midnight = new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero);
+        object Periods(int hours, Func<int, decimal> change) => Enumerable.Range(0, hours).Select(hour => new
+        {
+            start = midnight.AddHours(hour).ToUnixTimeMilliseconds(),
+            end = midnight.AddHours(hour + 1).ToUnixTimeMilliseconds(),
+            change = change(hour)
+        }).ToArray();
+        var statisticsCalls = 0;
+        var webSocket = new FakeHomeAssistantWebSocket("synthetic-test-token", command =>
+        {
+            statisticsCalls++;
+            Assert.Equal("recorder/statistics_during_period", command.GetProperty("type").GetString());
+            Assert.Equal(midnight, DateTimeOffset.Parse(command.GetProperty("start_time").GetString()!));
+            Assert.Equal(
+                ["sensor.synthetic_import_1", "sensor.synthetic_import_2", "sensor.synthetic_export", "sensor.synthetic_solar_energy"],
+                command.GetProperty("statistic_ids").EnumerateArray().Select(id => id.GetString()));
+            return [new { id = 1, type = "result", success = true, result = new Dictionary<string, object>
+            {
+                ["sensor.synthetic_import_1"] = Periods(10, _ => 0.2m),
+                ["sensor.synthetic_import_2"] = Periods(9, _ => 0.1m),
+                ["sensor.synthetic_export"] = Periods(10, hour => hour == 8 ? 0.3m : 0m),
+                ["sensor.synthetic_solar_energy"] = Periods(9, hour => hour == 8 ? 0.5m : hour == 7 ? 0.1m : 0m)
+            } }];
+        });
+        var handler = new CallbackHandler((request, _) => request.RequestUri!.AbsolutePath.StartsWith("/api/states/", StringComparison.Ordinal)
+            ? JsonResponse("""{"state":"0","attributes":{"unit_of_measurement":"W"}}""")
+            : JsonResponse("[]"));
+        var runtime = CreateRuntime(new Dictionary<string, string?>
+        {
+            ["Energy:Mode"] = "HomeAssistant",
+            ["Energy:HomeAssistant:BaseUrl"] = "https://ha.example/",
+            ["Energy:HomeAssistant:Token"] = "synthetic-test-token",
+            ["Energy:ProviderCoverageConfirmed"] = "true",
+            ["Energy:EntityMappings:GridImportPower"] = "sensor.synthetic_import",
+            ["Energy:EntityMappings:GridExportPower"] = "sensor.synthetic_export_power",
+            ["Energy:EntityMappings:SolarProductionEnergy"] = "sensor.synthetic_solar_energy",
+            ["Energy:EnergyUsage:ImportEntities:0"] = "sensor.synthetic_import_1",
+            ["Energy:EnergyUsage:ImportEntities:1"] = "sensor.synthetic_import_2",
+            ["Energy:EnergyUsage:ExportEntities:0"] = "sensor.synthetic_export"
+        });
+        var clock = new FixedTimeProvider(now);
+        var source = new HomeAssistantEnergyDataSource(
+            new HomeAssistantEntityClient(new HttpClient(handler), runtime, clock, webSocket), runtime, clock);
+
+        var grid = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
+        await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
+
+        Assert.True(grid.EnergyTodayConfigured);
+        Assert.False(grid.EnergyTodayUnavailable);
+        Assert.Equal(9, grid.EnergyToday.Count);
+        Assert.Equal(new EnergyUsageHour(midnight.AddHours(8), 0.3m, 0.3m, 0.5m), grid.EnergyToday[8]);
+        Assert.Equal(0.2m, grid.EnergyToday[8].SolarUsedKilowattHours);
+        Assert.Equal(0.1m, grid.EnergyToday[7].SolarUsedKilowattHours);
+        Assert.Equal(1, statisticsCalls);
+    }
+
     private static EnergyRuntimeConfiguration CreateRuntime(IDictionary<string, string?> values) =>
         new(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
 
@@ -377,6 +475,190 @@ public sealed class HomeAssistantEntityClientTests
         Assert.True(grid.PowerHistoryUnavailable);
         Assert.Empty(grid.NetPowerHistory);
         Assert.DoesNotContain("not returned", JsonSerializer.Serialize(grid));
+    }
+
+    [Fact]
+    public async Task Weather_keeps_zero_rain_and_cooling_advice_when_temperature_request_fails()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var handler = new CallbackHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/states/sensor.synthetic_temperature" => new HttpResponseMessage(HttpStatusCode.NotFound),
+            "/api/states/sensor.synthetic_rain" => JsonResponse("""{"state":"0","attributes":{"unit_of_measurement":"mm/h"}}"""),
+            "/api/states/binary_sensor.synthetic_cooling" => JsonResponse("""{"state":"off","attributes":{}}"""),
+            _ => JsonResponse("[]")
+        });
+        var source = CreateReadingsSource(handler, new FixedTimeProvider(now), new()
+        {
+            ["OutsideTemperature"] = "sensor.synthetic_temperature",
+            ["RainRate"] = "sensor.synthetic_rain",
+            ["OpenWindowsForCooling"] = "binary_sensor.synthetic_cooling"
+        });
+
+        var weather = (WeatherAreaData)await source.ReadAreaAsync(EnergyArea.Weather, CancellationToken.None);
+
+        Assert.Equal(MeasurementAvailability.Unavailable, weather.OutsideTemperature.Availability);
+        Assert.Equal(0m, weather.RainRate.Value);
+        Assert.Equal(0m, weather.OpenWindowsForCooling.Value);
+        Assert.True(weather.TemperatureHistoryUnavailable);
+        Assert.True(weather.RainHistoryUnavailable);
+    }
+
+    [Fact]
+    public async Task Weather_reads_cooling_advice_inputs_and_keeps_failed_inputs_as_unavailable()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var handler = new CallbackHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/states/sensor.synthetic_indoor" => JsonResponse("""{"state":"22.4","attributes":{"unit_of_measurement":"°C","friendly_name":"Indoor","unrelated":"not returned"}}"""),
+            "/api/states/binary_sensor.synthetic_forecast" => JsonResponse("""{"state":"unknown","attributes":{"friendly_name":"Forecast"}}"""),
+            "/api/states/binary_sensor.synthetic_missing" => new HttpResponseMessage(HttpStatusCode.NotFound),
+            _ => JsonResponse("[]")
+        });
+        var source = CreateReadingsSource(handler, new FixedTimeProvider(now), [], new()
+        {
+            ["Energy:CoolingAdviceInputs:0"] = "sensor.synthetic_indoor",
+            ["Energy:CoolingAdviceInputs:1"] = "binary_sensor.synthetic_forecast",
+            ["Energy:CoolingAdviceInputs:2"] = "binary_sensor.synthetic_missing"
+        });
+
+        var weather = (WeatherAreaData)await source.ReadAreaAsync(EnergyArea.Weather, CancellationToken.None);
+
+        Assert.Equal(
+            [new AdviceInput("Indoor", "22.4", "°C"), new AdviceInput("Forecast", null, null),
+             new AdviceInput("binary_sensor.synthetic_missing", null, null)],
+            weather.CoolingAdviceInputs);
+        Assert.DoesNotContain("not returned", JsonSerializer.Serialize(weather));
+    }
+
+    [Fact]
+    public async Task Temperature_history_retains_negative_values_and_missing_gaps_and_is_cached_for_five_minutes()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var historyCalls = 0;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            if (!request.RequestUri!.AbsolutePath.StartsWith("/api/history/", StringComparison.Ordinal))
+            {
+                return JsonResponse("""{"state":"-2","attributes":{"unit_of_measurement":"°C"}}""");
+            }
+
+            historyCalls++;
+            Assert.Contains("filter_entity_id=sensor.synthetic_temperature", Uri.UnescapeDataString(request.RequestUri.Query));
+            return JsonResponse("""
+                [[
+                  {"entity_id":"sensor.synthetic_temperature","state":"-5","attributes":{"unit_of_measurement":"°C"},"last_updated":"2026-12-02T10:00:00Z"},
+                  {"entity_id":"sensor.synthetic_temperature","state":"unavailable","last_updated":"2026-12-03T09:00:00Z"},
+                  {"entity_id":"sensor.synthetic_temperature","state":"-2","attributes":{"unit_of_measurement":"°C"},"last_updated":"2026-12-03T09:30:00Z"}
+                ]]
+                """);
+        });
+        var clock = new FixedTimeProvider(now);
+        var source = CreateReadingsSource(handler, clock, new() { ["OutsideTemperature"] = "sensor.synthetic_temperature" });
+
+        var weather = (WeatherAreaData)await source.ReadAreaAsync(EnergyArea.Weather, CancellationToken.None);
+        Assert.Equal(-5m, weather.TemperatureHistory[0].Value);
+        Assert.Null(weather.TemperatureHistory[1].Value);
+        Assert.Equal(new MeasurementSample(now, -2m), weather.TemperatureHistory[^1]);
+        Assert.False(weather.TemperatureHistoryUnavailable);
+
+        clock.Now = now.AddMinutes(4);
+        await source.ReadAreaAsync(EnergyArea.Weather, CancellationToken.None);
+        Assert.Equal(1, historyCalls);
+        clock.Now = now.AddMinutes(5);
+        await source.ReadAreaAsync(EnergyArea.Weather, CancellationToken.None);
+        Assert.Equal(2, historyCalls);
+    }
+
+    [Theory]
+    [InlineData("heat_cool", "heating", 1)]
+    [InlineData("heat_cool", "idle", 0)]
+    [InlineData("off", "off", 0)]
+    [InlineData("heat_cool", null, null)]
+    [InlineData("unavailable", "heating", null)]
+    public async Task Vehicle_climate_uses_actual_action_not_configured_mode(string state, string? action, int? expected)
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var handler = new CallbackHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/states/climate.synthetic_car" => JsonResponse(JsonSerializer.Serialize(new
+            {
+                state,
+                attributes = new { hvac_action = action, unrelated = "private-unrelated-value" }
+            })),
+            "/api/states/sensor.synthetic_range" => JsonResponse("""{"state":"250","attributes":{"unit_of_measurement":"km"}}"""),
+            _ => JsonResponse("""{"state":"0","attributes":{"unit_of_measurement":"W"}}""")
+        });
+        var source = CreateReadingsSource(handler, new FixedTimeProvider(now), new()
+        {
+            ["VehicleChargingPower"] = "sensor.synthetic_charging",
+            ["VehicleRange"] = "sensor.synthetic_range",
+            ["VehicleClimateActive"] = "climate.synthetic_car"
+        });
+
+        var vehicle = (VehicleAreaData)await source.ReadAreaAsync(EnergyArea.Vehicle, CancellationToken.None);
+
+        Assert.Equal(expected is { } value ? (decimal?)value : null, vehicle.ClimateActive?.Value);
+        Assert.Equal(250m, vehicle.Range?.Value);
+        Assert.Equal(MeasurementUnit.Kilometer, vehicle.Range?.Unit);
+        Assert.Equal(0m, vehicle.ChargingPower.Value);
+        Assert.DoesNotContain("private-unrelated-value", JsonSerializer.Serialize(vehicle));
+    }
+
+    [Theory]
+    [InlineData(75, false)]
+    [InlineData(101, true)]
+    public async Task Battery_history_validates_percentages_without_hiding_current_battery(int historicalPercentage, bool unavailable)
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var handler = new CallbackHandler((request, _) =>
+            request.RequestUri!.AbsolutePath.StartsWith("/api/history/", StringComparison.Ordinal)
+                ? JsonResponse($$"""
+                    [[{"entity_id":"sensor.synthetic_battery","state":"{{historicalPercentage}}","attributes":{"unit_of_measurement":"%"},"last_updated":"2026-12-02T10:00:00Z"}]]
+                    """)
+                : JsonResponse("""{"state":"67","attributes":{"unit_of_measurement":"%"}}"""));
+        var source = CreateReadingsSource(handler, new FixedTimeProvider(now),
+            new() { ["VehicleBatteryPercentage"] = "sensor.synthetic_battery" });
+
+        var vehicle = (VehicleAreaData)await source.ReadAreaAsync(EnergyArea.Vehicle, CancellationToken.None);
+
+        Assert.Equal(67m, vehicle.BatteryPercentage.Value);
+        Assert.Equal(unavailable, vehicle.BatteryHistoryUnavailable);
+        if (unavailable)
+        {
+            Assert.Empty(vehicle.BatteryHistory);
+        }
+        else
+        {
+            Assert.Equal(new MeasurementSample(now.AddHours(-24), historicalPercentage), vehicle.BatteryHistory[0]);
+            Assert.Equal(new MeasurementSample(now, historicalPercentage), vehicle.BatteryHistory[^1]);
+        }
+    }
+
+    private static HomeAssistantEnergyDataSource CreateReadingsSource(
+        CallbackHandler handler, FixedTimeProvider clock, Dictionary<string, string> mappings,
+        Dictionary<string, string?>? extraSettings = null)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Energy:Mode"] = "HomeAssistant",
+            ["Energy:HomeAssistant:BaseUrl"] = "https://ha.example/",
+            ["Energy:HomeAssistant:Token"] = "synthetic-test-token",
+            ["Energy:ProviderCoverageConfirmed"] = "true"
+        };
+        foreach (var mapping in mappings)
+        {
+            settings[$"Energy:EntityMappings:{mapping.Key}"] = mapping.Value;
+        }
+
+        foreach (var setting in extraSettings ?? [])
+        {
+            settings[setting.Key] = setting.Value;
+        }
+
+        var runtime = CreateRuntime(settings);
+        return new HomeAssistantEnergyDataSource(
+            new HomeAssistantEntityClient(new HttpClient(handler), runtime, clock), runtime, clock);
     }
 
     private static HttpResponseMessage JsonResponse(string json) =>

@@ -35,6 +35,7 @@
   <data name="SolarCaptured" xml:space="preserve"><value>Captured at</value></data>
   <data name="SolarForecastIssue" xml:space="preserve"><value>Some solar forecast data is unavailable.</value></data>
   <data name="SolarWeatherIssue" xml:space="preserve"><value>Weather forecast unavailable. Solar data remains visible.</value></data>
+  <data name="SolarCloudForecastIssue" xml:space="preserve"><value>Hourly cloud forecast unavailable. Other weather forecast data remains visible.</value></data>
   <data name="SolarActualIssue" xml:space="preserve"><value>Actual hourly production is unavailable.</value></data>
   <data name="SolarBaselineIssue" xml:space="preserve"><value>The fixed forecast archive is not available yet.</value></data>
   <data name="WeatherSunny" xml:space="preserve"><value>Sunny</value></data>
@@ -47,7 +48,29 @@
   <data name="WeatherStorm" xml:space="preserve"><value>Thunderstorms</value></data>
   <data name="WeatherWindy" xml:space="preserve"><value>Windy</value></data>
   <data name="WeatherHail" xml:space="preserve"><value>Hail</value></data>
-  <data name="NetPower" xml:space="preserve"><value>Net grid power</value></data>
+  <data name="NetPower" xml:space="preserve"><value>Grid import / export</value></data>
+  <data name="CurrentReadings" xml:space="preserve"><value>Now</value></data>
+  <data name="VehicleRange" xml:space="preserve"><value>Range</value></data>
+  <data name="VehicleClimateActive" xml:space="preserve"><value>Climate active</value></data>
+  <data name="BatteryLast24Hours" xml:space="preserve"><value>Battery · last 24 hours</value></data>
+  <data name="CurrentWeather" xml:space="preserve"><value>Current weather</value></data>
+  <data name="OutsideTemperature" xml:space="preserve"><value>Outside temperature</value></data>
+  <data name="RainRate" xml:space="preserve"><value>Rain intensity</value></data>
+  <data name="OpenWindowsForCooling" xml:space="preserve"><value>Open windows for cooling</value></data>
+  <data name="Calculated" xml:space="preserve"><value>Calculated</value></data>
+  <data name="CoolingAdviceDetail" xml:space="preserve"><value>Calculated advice from Home Assistant, not a direct measurement. The conditions are defined in the Home Assistant configuration.</value></data>
+  <data name="CurrentValues" xml:space="preserve"><value>Current values</value></data>
+  <data name="StateOn" xml:space="preserve"><value>On</value></data>
+  <data name="StateOff" xml:space="preserve"><value>Off</value></data>
+  <data name="CoolingRecommended" xml:space="preserve"><value>Recommended</value></data>
+  <data name="CoolingNotRecommended" xml:space="preserve"><value>Not recommended</value></data>
+  <data name="Active" xml:space="preserve"><value>Yes</value></data>
+  <data name="Inactive" xml:space="preserve"><value>No</value></data>
+  <data name="Last24Hours" xml:space="preserve"><value>Last 24 hours</value></data>
+  <data name="ReadingDetails" xml:space="preserve"><value>View readings</value></data>
+  <data name="UnitKilometer" xml:space="preserve"><value>km</value></data>
+  <data name="UnitCelsius" xml:space="preserve"><value>°C</value></data>
+  <data name="UnitMillimetersPerHour" xml:space="preserve"><value>mm/h</value></data>
   <data name="GridImport" xml:space="preserve"><value>Grid import</value></data>
   <data name="GridExport" xml:space="preserve"><value>Grid export</value></data>
   <data name="VehicleCharging" xml:space="preserve"><value>Vehicle charging</value></data>
@@ -64,6 +87,14 @@
   <data name="FlowNoGridFlow" xml:space="preserve"><value>No grid exchange</value></data>
   <data name="FlowUnavailable" xml:space="preserve"><value>Flow status unavailable</value></data>
   <data name="FlowLoading" xml:space="preserve"><value>Loading power flow</value></data>
+  <data name="FlowEstimatedHomeUse" xml:space="preserve"><value>Estimated home use</value></data>
+  <data name="LastReadings" xml:space="preserve"><value>Last 15 readings</value></data>
+  <data name="EnergyToday" xml:space="preserve"><value>Energy today</value></data>
+  <data name="EnergyTodayEmpty" xml:space="preserve"><value>No hourly data yet today</value></data>
+  <data name="EnergyFromGrid" xml:space="preserve"><value>From grid</value></data>
+  <data name="EnergySolarUsed" xml:space="preserve"><value>Solar used directly</value></data>
+  <data name="EnergyExported" xml:space="preserve"><value>Exported</value></data>
+  <data name="FlowDetail" xml:space="preserve"><value>Estimated as solar production plus grid import minus export.</value></data>
   <data name="FlowStale" xml:space="preserve"><value>Power flow reading may be stale</value></data>
   <data name="ElectricityPrices" xml:space="preserve"><value>Electricity prices</value></data>
   <data name="PriceAxisTitle" xml:space="preserve"><value>Price ({0}/kWh)</value></data>

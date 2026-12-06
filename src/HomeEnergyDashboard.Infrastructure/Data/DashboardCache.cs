@@ -40,7 +40,10 @@ public sealed class DashboardCache
         GetArea<PriceAreaData>(EnergyArea.Prices),
         GetArea<SolarAreaData>(EnergyArea.Solar),
         GetArea<GridAreaData>(EnergyArea.Grid),
-        GetArea<VehicleAreaData>(EnergyArea.Vehicle));
+        GetArea<VehicleAreaData>(EnergyArea.Vehicle))
+    {
+        Weather = GetArea<WeatherAreaData>(EnergyArea.Weather)
+    };
 
     private AreaSnapshot<T> GetArea<T>(EnergyArea area) where T : EnergyAreaData
     {

@@ -1,0 +1,80 @@
+<div class="trend-panel">
+    <h4>@Title</h4>
+    @if (Unavailable || Samples.Count(sample => sample.Value is not null) < 2)
+    {
+        <p class="reading-detail">@DashboardText.Get("PowerHistoryUnavailable", Locale)</p>
+    }
+    else
+    {
+        <svg class="trend-chart" viewBox="0 0 400 130" role="img" aria-label="@($"{Title} ({Unit})")">
+            <text x="0" y="12" class="chart-y-label">@($"{FormatValue(Maximum)} {Unit}")</text>
+            <text x="0" y="100" class="chart-y-label">@FormatValue(Minimum)</text>
+            <line x1="65" y1="18" x2="390" y2="18" class="chart-grid" />
+            <line x1="65" y1="98" x2="390" y2="98" class="chart-axis" />
+            <path class="trend-line" d="@ChartPath" />
+            <text x="65" y="122" class="chart-time">@FormatTime(Samples[0].TimestampUtc)</text>
+            <text x="390" y="122" text-anchor="end" class="chart-time">@FormatTime(Samples[^1].TimestampUtc)</text>
+        </svg>
+        <details class="trend-values">
+            <summary>@DashboardText.Get("ReadingDetails", Locale)</summary>
+            <div class="interval-table-scroll">
+                <table class="interval-table">
+                    <thead><tr><th>@DashboardText.Get("LocalTime", Locale)</th><th>@Unit</th></tr></thead>
+                    <tbody>
+                        @foreach (var sample in Samples)
+                        {
+                            <tr><td>@FormatTime(sample.TimestampUtc)</td><td>@(sample.Value is { } value ? FormatValue(value) : DashboardText.Get("Unavailable", Locale))</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<MeasurementSample> Samples { get; set; } = [];
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string Unit { get; set; } = string.Empty;
+    [Parameter] public bool Unavailable { get; set; }
+    [Parameter] public bool Stepped { get; set; }
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+    [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
+
+    private decimal Minimum => Samples.Where(sample => sample.Value is not null).Min(sample => sample.Value!.Value);
+    private decimal Maximum => Samples.Where(sample => sample.Value is not null).Max(sample => sample.Value!.Value);
+    private string FormatValue(decimal value) => value.ToString("0.#", CultureInfo.GetCultureInfo(Locale));
+    private string FormatTime(DateTimeOffset timestamp) =>
+        TimeZoneInfo.ConvertTime(timestamp, DisplayTimeZone).ToString("dd-MM HH:mm", CultureInfo.GetCultureInfo(Locale));
+
+    private string ChartPath
+    {
+        get
+        {
+            var minimum = Minimum;
+            var maximum = Maximum;
+            var duration = (Samples[^1].TimestampUtc - Samples[0].TimestampUtc).TotalSeconds;
+            var commands = new List<string>();
+            var connected = false;
+            foreach (var sample in Samples)
+            {
+                if (sample.Value is not { } value)
+                {
+                    connected = false;
+                    continue;
+                }
+
+                var x = duration <= 0 ? 65m :
+                    65m + (decimal)((sample.TimestampUtc - Samples[0].TimestampUtc).TotalSeconds / duration) * 325m;
+                var y = maximum == minimum ? 58m : 98m - (value - minimum) / (maximum - minimum) * 80m;
+                var horizontal = x.ToString("0.##", CultureInfo.InvariantCulture);
+                var vertical = y.ToString("0.##", CultureInfo.InvariantCulture);
+                commands.Add(!connected ? $"M{horizontal},{vertical}" :
+                    Stepped ? $"H{horizontal} V{vertical}" : $"L{horizontal},{vertical}");
+                connected = true;
+            }
+
+            return string.Join(' ', commands);
+        }
+    }
+}

@@ -30,13 +30,21 @@ The read-only API is available at `GET /api/dashboard`. `GET /health/live` repor
 
 ## Dashboard
 
-The home page shows current solar, net grid power, and vehicle readings, available solar forecasts, and current/upcoming electricity prices. Positive net grid power means import; negative means export. The price chart defaults to the next 24 hours and offers a current-local-day view; negative prices are blue, while non-negative prices use a continuous absolute color scale. `Energy:Presentation:ExpensivePriceCutoff` sets where the scale reaches purple (default `1.25` in the price data's currency per kWh; must be greater than `1.00`). Selecting a bar reveals that interval's time and price. Missing price ranges are listed with localized dates and times in the configured display time zone, including gaps and unpublished hours. Incomplete publication horizons and stale data are shown explicitly. Period controls and bars are keyboard-operable. On narrow screens the overview reflows into a single column and the chart scrolls within its own region rather than widening the page.
+The home page groups the latest readings under an explicit heading. Tap, click, or use the keyboard to expand the solar, grid, and current-price cards for details. Solar generation uses a blue line; the grid card uses the current electricity-price colour and is labelled import or export according to the measured direction. Positive net grid power means import; negative means export, not total household consumption or export earnings. The vehicle section includes range, actual climate-control activity, and a 24-hour battery chart. Current weather shows outside temperature, rain intensity, their 24-hour trends, and read-only window-opening advice from Home Assistant.
+
+The price chart defaults to the next 24 hours and offers a current-local-day view; negative prices are blue, while non-negative prices use a continuous absolute color scale. `Energy:Presentation:ExpensivePriceCutoff` sets where the scale reaches purple (default `1.25` in the price data's currency per kWh; must be greater than `1.00`). Selecting a bar reveals that interval's time and price. Missing price ranges are listed with localized dates and times in the configured display time zone, including gaps and unpublished hours. Incomplete publication horizons and stale data are shown explicitly. Period controls and bars are keyboard-operable. On narrow screens the overview reflows into a single column and the chart scrolls within its own region rather than widening the page.
 
 `Energy:Presentation:Locale` defaults to Dutch (`nl-NL`) and controls translated labels, number and currency formatting, and date/time presentation. `Energy:Presentation:TimeZone` controls chart and forecast times. Both are read from runtime configuration and can be changed without rebuilding when the configuration provider supports reload.
+
+### Weather-data credits
+
+Depending on the configured Home Assistant integrations, weather data may come from [MET Norway](https://api.met.no/), [KNMI](https://dataplatform.knmi.nl/), or [Open-Meteo](https://open-meteo.com/). Credit the provider whenever its data is used. For Open-Meteo, use “Weather data by Open-Meteo.com” linked to [Open-Meteo](https://open-meteo.com/); also follow the [MET Norway crediting policy](https://www.met.no/en/free-meteorological-data/Licensing-and-crediting), [KNMI open-data terms](https://www.knmidata.nl/open-data), and [Open-Meteo licence](https://open-meteo.com/en/licence) ([terms](https://open-meteo.com/en/terms)). The dashboard converts temperatures to Celsius when needed. Other providers may have different attribution or licensing requirements.
 
 ### iOS Home Screen and offline access
 
 Open the dashboard in Safari on a supported iPhone or iPad, tap Share, and choose **Add to Home Screen**. Launch the new icon while the server is reachable and allow the page to finish loading to prepare offline resources in the installed app's own storage. A trusted HTTPS origin is required outside local development.
+
+The suggested Home Screen name is **Thuis**. Existing installed shortcuts may retain their original name until renamed or reinstalled.
 
 After preparation, opening the installed app without a network or without access to the server shows a disconnected page. Tap **Try again** when the server is reachable. A lost connection in an open dashboard is also reported; displayed readings are no longer live. No dashboard readings are stored for offline use. The first visit cannot work offline, and browser storage eviction may require another online launch. An installed app does not make a private server accessible outside its network.
 
@@ -259,11 +267,36 @@ The current Home Assistant adapter reads configured numeric sensor states for `S
 
 The solar-production and net-power cards show line-only mini-charts of the last 15 recorded measurements, available without waiting for a browser session to collect readings. The adapter reads only the mapped power entities through HA's read-only REST history API, normalizes W/kW, and combines import/export states chronologically into signed net power. Initial loading searches one hour, then one day, then at most ten days; Recorder inclusion and retention determine how many readings exist. Subsequent polls refresh the retained recent tail, including delayed Recorder writes, and keep a bounded in-memory cache. Initial boundary states support net-power alignment but are not counted as measurements. Missing observations break the line, and missing/failed history is reported separately without hiding current readings. No history database, credentials, or unrelated entity attributes are exposed to the browser.
 
+The overview cards expand on tap or click to show a detailed chart of the same readings with times, plus a table of values. Home Assistant stores history timestamps in microseconds, so history requests use microsecond precision to keep the initial boundary state inside the requested period.
+
+### Energy today
+
+The optional "Energy today" section shows today's hourly energy as stacked bars: energy from the grid, solar energy used directly (solar production minus export, when `SolarProductionEnergy` is mapped), and exported energy below the axis. Totals appear above the chart and hourly values are in an expandable table. Import and export bars use the time-weighted average price when the configured intervals cover the full hour; otherwise they retain the legend colours and the tooltip marks the price unavailable. The colour indicates the configured price, not actual costs or export earnings. An incomplete solar total is marked unavailable. Configure the cumulative grid meters, for example the separate tariff registers of a smart meter:
+
+| Runtime setting | Meaning |
+|---|---|
+| `Energy:EnergyUsage:ImportEntities` | Up to 10 cumulative energy statistic IDs for grid import (`Energy__EnergyUsage__ImportEntities__0`, …); required to show the section |
+| `Energy:EnergyUsage:ExportEntities` | Up to 10 cumulative energy statistic IDs for grid export; optional |
+
+The adapter reads hourly `change` statistics since local midnight with one `recorder/statistics_during_period` call, cached for five minutes. An hour appears only when every configured import and export meter reports it; missing statistics are not substituted with zero. A failure shows the section as unavailable without hiding live grid readings.
+
+Optional current-weather and vehicle mappings:
+
+| `Energy:EntityMappings` role | Expected source |
+| --- | --- |
+| `VehicleRange` | Estimated electric range sensor in `km` |
+| `VehicleClimateActive` | Climate entity with `hvac_action`; active heating/cooling/drying/fan/preheating versus idle/off. A configured mode alone does not imply activity. |
+| `OutsideTemperature` | Outside-temperature sensor in `°C`, including an HA-derived average |
+| `RainRate` | Current rain-intensity sensor in `mm/h`, not an accumulated rain total |
+| `OpenWindowsForCooling` | HA binary sensor (`on` = recommended, `off` = not recommended); the dashboard issues no window/device commands. The card is labelled as calculated. Home Assistant does not expose template conditions to read-only users, so set the optional `Energy:Presentation:CoolingAdviceExplanation` to describe your rule; otherwise a generic explanation is shown. List up to 10 entity IDs in the optional `Energy:CoolingAdviceInputs` array (for example `Energy__CoolingAdviceInputs__0`) to show their current values, friendly names, and units with the explanation. |
+
+Battery percentage, temperature, and rain charts query only their mapped entities over the last 24 hours through the read-only history API. Results are cached for five minutes, dense numeric observations are reduced to five-minute samples while availability transitions are retained, and missing states break the line. Battery and rain use step lines; chart times use the configured display timezone. Recorder inclusion/retention determines available history; a failed history request does not hide the current reading. Weather polls independently via `Energy:Polling:WeatherSeconds` (default `30`, supported `1`–`3600`). Optional reading failures are isolated and explicitly shown as unavailable.
+
 On narrow screens, price summaries use two columns with the next block's start time and the cheapest known block's start/end times. Price bars are half their desktop width and both charts use tighter left margins. The solar chart opens at the current hour, follows hour/day changes and viewport resizing, and preserves manual scrolling between updates; tomorrow starts at midnight.
 
 ### Solar forecast and comparison
 
-The solar panel offers today/tomorrow views with hourly forecast energy, actual energy for completed hours, a fixed day-ahead baseline when available, and optional hourly weather. Selecting an hour shows its readings, temperature and cloud coverage. Daily summaries use the same cards as the overview for remaining generation today and tomorrow's generation. The expandable comparison table appears only when completed-day baseline history is available, without explanatory placeholder text. Weather attribution is preserved in the dashboard footer.
+The solar panel offers today/tomorrow views with hourly forecast energy, actual energy for completed hours, a fixed day-ahead baseline when available, and optional hourly weather. Selecting an hour shows its readings and available temperature and cloud coverage. Daily summaries use the same cards as the overview for remaining generation today and tomorrow's generation. The expandable comparison table appears only when completed-day baseline history is available, without explanatory placeholder text.
 
 Configure these inputs privately:
 
@@ -276,9 +309,10 @@ Configure these inputs privately:
 | `Energy:EntityMappings:SolarForecastTomorrow` | Tomorrow's energy sensor, in Wh/kWh/MWh |
 | `Energy:EntityMappings:SolarProductionEnergy` | Actual production energy statistic ID, not grid export |
 | `Energy:EntityMappings:SolarForecastSnapshots` | Restored HA sensor holding the fixed forecast archive |
-| `Energy:EntityMappings:WeatherForecast` | Weather entity supporting hourly forecasts |
+| `Energy:EntityMappings:WeatherForecast` | Weather entity supplying hourly temperature and condition forecasts |
+| `Energy:EntityMappings:WeatherCloudForecast` | Optional second weather entity supplying hourly cloud coverage; only fills cloud values missing from `WeatherForecast` |
 
-The adapter reads states over REST and calls only the data-returning `forecast_solar.get_forecast` action. It reads hourly weather with the websocket `weather/subscribe_forecast` command and closes the connection after the first forecast, and it reads statistics with `recorder/statistics_during_period`. Home Assistant authorizes both websocket commands for read-only users; the equivalent `weather.get_forecasts` and `recorder.get_statistics` actions require entity-control and administrator rights respectively. Forecast.Solar returns cached hourly `wh_period` energy, converted to kWh; it does not force provider refreshes. Weather temperatures are normalized to Celsius. Actual energy uses HA's hourly `change` statistics with requested kWh conversion, so HA handles cumulative-meter resets. Missing statistics and incomplete hours are never substituted with zero.
+The adapter reads states over REST and calls only the data-returning `forecast_solar.get_forecast` action. It reads hourly weather with the websocket `weather/subscribe_forecast` command and closes the connection after the first forecast, and it reads statistics with `recorder/statistics_during_period`. Home Assistant authorizes both websocket commands for read-only users; the equivalent `weather.get_forecasts` and `recorder.get_statistics` actions require entity-control and administrator rights respectively. Forecast.Solar returns cached hourly `wh_period` energy, converted to kWh; it does not force provider refreshes. Weather temperatures are normalized to Celsius. An optional second weather entity can fill missing hourly cloud-coverage values; all other forecast fields stay with the primary weather entity. A Home Assistant Open-Meteo entity can provide this overlay, although its default model is selected automatically and is not guaranteed to be KNMI. Actual energy uses HA's hourly `change` statistics with requested kWh conversion, so HA handles cumulative-meter resets. Missing statistics and incomplete hours are never substituted with zero.
 
 Use a token from a dedicated Home Assistant user in the built-in `system-read-only` group, restricted to local network login. Home Assistant tokens carry the full rights of their user, so do not use a token belonging to an administrator. The group is not selectable in the HA UI. Create the user with the administrator websocket command `config/auth/create` (`group_ids: ["system-read-only"]`, `local_only: true`) and add login credentials. Then log in as that user and create its long-lived token. Such a user can read states and the commands above but cannot control devices, write states, or call administrator actions.
 

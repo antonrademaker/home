@@ -115,10 +115,7 @@ public sealed class DashboardComponentTests
         var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
         var solar = new SolarAreaData(
             Measurement(EnergyRole.SolarProductionPower, 1250m, MeasurementUnit.Watt, now),
-            [])
-        {
-            WeatherAttribution = "Synthetic weather attribution"
-        };
+            []);
         var grid = new GridAreaData(
             Measurement(EnergyRole.GridImportPower, 300m, MeasurementUnit.Watt, now),
             Measurement(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, now));
@@ -143,16 +140,15 @@ public sealed class DashboardComponentTests
         Assert.DoesNotContain("Actuele metingen en gepubliceerde elektriciteitsprijzen", visibleText);
         Assert.Contains("1.250", html);
         Assert.Contains("+300", visibleText);
-        Assert.Contains("Netvermogen", visibleText);
+        Assert.Contains("Netafname", visibleText);
         Assert.DoesNotContain("+ = netafname", visibleText);
-        Assert.DoesNotContain("Gemeten", visibleText);
+        Assert.Contains("<h2 id=\"current-readings-heading\">Actueel</h2>", html);
+        Assert.DoesNotContain("card-expand", html);
         Assert.Contains("<h3>Huidige prijs</h3>", html);
-        Assert.DoesNotContain("<h3>Netafname</h3>", html);
         Assert.DoesNotContain("<h3>Teruglevering</h3>", html);
         Assert.Contains("Verouderd", html);
         Assert.Contains("Laden", html);
         Assert.Contains("<h2 id=\"forecast-heading\">Zonneverwachting</h2>", html);
-        Assert.Contains("<footer class=\"reading-detail dashboard-attribution\">Synthetic weather attribution</footer>", html);
         Assert.Contains("Stroomrichting", html);
         Assert.DoesNotContain("<p class=\"eyebrow\">Verwachting</p>", html);
         Assert.DoesNotContain("<p class=\"eyebrow\">Voertuig</p>", html);
@@ -162,8 +158,8 @@ public sealed class DashboardComponentTests
         Assert.DoesNotContain("Loading", html);
         Assert.DoesNotContain("synthetic-private-provider-detail", html);
         Assert.True(html.IndexOf("power-flow-card", StringComparison.Ordinal) <
-                    html.IndexOf("price-panel", StringComparison.Ordinal));
-        Assert.True(html.IndexOf("price-panel", StringComparison.Ordinal) <
+                    html.IndexOf("class=\"price-panel\"", StringComparison.Ordinal));
+        Assert.True(html.IndexOf("class=\"price-panel\"", StringComparison.Ordinal) <
                     html.IndexOf("vehicle-section", StringComparison.Ordinal));
     }
 
@@ -190,7 +186,7 @@ public sealed class DashboardComponentTests
         var visibleText = WebUtility.HtmlDecode(html);
 
         Assert.Contains("-546", visibleText);
-        Assert.Contains("Netvermogen", visibleText);
+        Assert.Contains("Teruglevering", visibleText);
         Assert.DoesNotContain("− = teruglevering", visibleText);
     }
 
@@ -252,7 +248,6 @@ public sealed class DashboardComponentTests
             RemainingTodayKilowattHours = 1.25m,
             TomorrowKilowattHours = 3.5m,
             Weather = [new SolarWeatherHour(start, 8m, "cloudy", 80m)],
-            WeatherAttribution = "Synthetic weather attribution",
             ForecastRetrievedAtUtc = start,
             ActualEnergy =
             [
@@ -281,7 +276,6 @@ public sealed class DashboardComponentTests
         Assert.DoesNotContain("solar-history", html);
         Assert.DoesNotContain("Verwachting opgehaald", html);
         Assert.DoesNotContain("Ontbrekende gegevens zijn geen nul", html);
-        Assert.DoesNotContain("Synthetic weather attribution", html);
         Assert.Contains("class=\"overview-grid solar-summary\"", html);
         Assert.Equal(2, html.Split("class=\"reading-card\"", StringSplitOptions.None).Length - 1);
         Assert.Contains("Het archief met vaste voorspellingen is nog niet beschikbaar", html);
@@ -524,7 +518,7 @@ public sealed class DashboardComponentTests
         });
 
         Assert.Contains("style=\"--price-color: #58a6ff\"", html);
-        Assert.DoesNotContain("reading-detail", html);
+        Assert.DoesNotContain("Verouderd", html);
         Assert.Contains("<span class=\"reading-unit\">/kWh</span>", html);
         Assert.Contains("0,100", html);
     }
@@ -743,6 +737,262 @@ public sealed class DashboardComponentTests
         Assert.Contains("0 <span class=\"reading-unit\">W", failedHistory);
         Assert.DoesNotContain("reading-sparkline", failedHistory);
     }
+
+    [Fact]
+    public async Task Grid_card_and_power_flow_use_net_value_when_phases_import_and_export_simultaneously()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var snapshot = new DashboardSnapshot(
+            new(null, AreaAvailability.Unavailable, null),
+            new(null, AreaAvailability.Unavailable, null),
+            new(new GridAreaData(Measurement(EnergyRole.GridImportPower, 421m, MeasurementUnit.Watt, now),
+                Measurement(EnergyRole.GridExportPower, 231m, MeasurementUnit.Watt, now)), AreaAvailability.Available, now),
+            new(null, AreaAvailability.Unavailable, null));
+
+        var html = WebUtility.HtmlDecode(await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot,
+            [nameof(DashboardView.NowUtc)] = now
+        }));
+
+        Assert.Contains("+190", html);
+        Assert.Contains("Stroomafname van het net", html);
+        Assert.Contains("flow-drawingfromgrid", html);
+    }
+
+    [Fact]
+    public async Task Overview_exposes_touch_details_and_grid_colour_matches_current_price()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var price = new PriceInterval(now, now.AddHours(1), 0.412m, "EUR",
+            PricingBasis.ApplicableRetail, MeasurementAvailability.Available, "Synthetic", now, now);
+        var snapshot = new DashboardSnapshot(
+            new(new PriceAreaData([price], now.AddHours(24), price.EndUtc), AreaAvailability.Available, now),
+            new(new SolarAreaData(Measurement(EnergyRole.SolarProductionPower, 100m, MeasurementUnit.Watt, now), []), AreaAvailability.Available, now),
+            new(new GridAreaData(Measurement(EnergyRole.GridImportPower, 300m, MeasurementUnit.Watt, now),
+                Measurement(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, now)), AreaAvailability.Available, now),
+            new(null, AreaAvailability.Unavailable, null));
+
+        var html = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot,
+            [nameof(DashboardView.NowUtc)] = now
+        });
+
+        var priceColour = System.Text.RegularExpressions.Regex.Match(html, "--price-color: ([^\\\"]+)").Groups[1].Value;
+        Assert.NotEmpty(priceColour);
+        Assert.Contains($"--reading-color: {priceColour}; --reading-value-color: {priceColour}", html);
+        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(html, "class=\"card-details\"").Count);
+        Assert.Contains("<span class=\"calculated-badge\">Berekend</span>", html);
+        Assert.Contains("Berekend advies uit Home Assistant", html);
+        Assert.DoesNotContain("energy-today", html);
+
+        var withEnergy = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot with
+            {
+                Grid = snapshot.Grid with
+                {
+                    Data = snapshot.Grid.Data! with
+                    {
+                        EnergyTodayConfigured = true,
+                        EnergyToday =
+                        [
+                            new(now.AddHours(-2), 0.4m, 0m, 0.1m),
+                            new(now, 0.1m, 0.3m, 0.5m)
+                        ]
+                    }
+                }
+            },
+            [nameof(DashboardView.NowUtc)] = now
+        });
+        var energyText = WebUtility.HtmlDecode(withEnergy);
+        Assert.Contains("Energie vandaag", energyText);
+        Assert.Contains("<span>Van net</span> <strong>0,5 kWh</strong>", energyText);
+        Assert.Contains("<span>Zon direct gebruikt</span> <strong>0,3 kWh</strong>", energyText);
+        Assert.Contains("<span>Teruggeleverd</span> <strong>0,3 kWh</strong>", energyText);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(withEnergy, "class=\"energy-bar-export\"").Count);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(withEnergy, $"style=\"fill: {priceColour}\"").Count);
+        Assert.Contains("class=\"energy-bar-import\" x=", withEnergy);
+        Assert.Contains("€ 0,412/kWh", energyText);
+
+        var explained = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot,
+            [nameof(DashboardView.NowUtc)] = now,
+            [nameof(DashboardView.CoolingAdviceExplanation)] = "Synthetic rule <b>"
+        });
+        Assert.Contains("Synthetic rule &lt;b&gt;", explained);
+        Assert.DoesNotContain("Berekend advies uit Home Assistant", explained);
+
+        var withInputs = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot with
+            {
+                Weather = new(new WeatherAreaData(
+                    Measurement(EnergyRole.OutsideTemperature, 12m, MeasurementUnit.Celsius, now),
+                    Measurement(EnergyRole.RainRate, 0m, MeasurementUnit.MillimetersPerHour, now),
+                    Measurement(EnergyRole.OpenWindowsForCooling, 0m, MeasurementUnit.State, now))
+                {
+                    CoolingAdviceInputs = [new("Indoor", "22.4", "°C"), new("Forecast", "on", null), new("Alert", null, null)]
+                }, AreaAvailability.Available, now)
+            },
+            [nameof(DashboardView.NowUtc)] = now
+        });
+        Assert.Contains("Actuele waarden", withInputs);
+        Assert.Contains("<dt>Indoor</dt><dd>22,4 °C</dd>", WebUtility.HtmlDecode(withInputs));
+        Assert.Contains("<dt>Forecast</dt><dd>Aan</dd>", withInputs);
+        Assert.Contains("<dt>Alert</dt><dd>Niet beschikbaar</dd>", withInputs);
+        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(html, "class=\"trend-panel").Count);
+        Assert.Contains("<dt>Geschat woningverbruik</dt><dd>400 W</dd>", html);
+        Assert.Contains("--reading-color: var(--generation)", html);
+        Assert.Contains("href=\"#price-panel-title\"", html);
+        Assert.Contains("Actueel", html);
+    }
+
+    [Theory]
+    [InlineData(2026, 3, 29, 21, "96.087", "3.478", "26.087", "07:00")]
+    [InlineData(2026, 10, 25, 22, "96.4", "3.2", "24", "05:00")]
+    public async Task Energy_chart_uses_actual_day_length_and_local_tick_labels_at_daylight_saving_changes(
+        int year, int month, int day, int hour, string x, string width, string tickPosition, string tickLabel)
+    {
+        var start = new DateTimeOffset(year, month, day, hour, 0, 0, TimeSpan.Zero);
+        var html = await RenderAsync<EnergyUsageChart>(new Dictionary<string, object?>
+        {
+            [nameof(EnergyUsageChart.Data)] = EnergyChartGrid(new EnergyUsageHour(start, 0.4m, 0m, null)),
+            [nameof(EnergyUsageChart.DisplayTimeZone)] = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin")
+        });
+
+        Assert.Contains($"class=\"energy-bar-import\" x=\"{x}\" width=\"{width}\"", html);
+        Assert.Contains($"style=\"left: {tickPosition}%\">{tickLabel}</span>", html);
+    }
+
+    [Fact]
+    public async Task Energy_chart_distinguishes_repeated_local_hours()
+    {
+        var start = new DateTimeOffset(2026, 10, 25, 0, 0, 0, TimeSpan.Zero);
+        var html = WebUtility.HtmlDecode(await RenderAsync<EnergyUsageChart>(new Dictionary<string, object?>
+        {
+            [nameof(EnergyUsageChart.Data)] = EnergyChartGrid(
+                new EnergyUsageHour(start, 0.4m, 0m, null), new EnergyUsageHour(start.AddHours(1), 0.5m, 0m, null)),
+            [nameof(EnergyUsageChart.DisplayTimeZone)] = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin")
+        }));
+
+        Assert.Contains("02:00 +02:00", html);
+        Assert.Contains("02:00 +01:00", html);
+    }
+
+    [Fact]
+    public async Task Energy_chart_weights_subhourly_prices_by_their_duration()
+    {
+        var start = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var prices = new PriceAreaData(
+        [
+            new(start, start.AddMinutes(45), 0.2m, "USD", PricingBasis.ApplicableRetail,
+                MeasurementAvailability.Available, "Synthetic", start, start),
+            new(start.AddMinutes(45), start.AddHours(1), 0.8m, "USD", PricingBasis.ApplicableRetail,
+                MeasurementAvailability.Available, "Synthetic", start, start)
+        ], start.AddDays(1), start.AddHours(1));
+        var html = WebUtility.HtmlDecode(await RenderAsync<EnergyUsageChart>(new Dictionary<string, object?>
+        {
+            [nameof(EnergyUsageChart.Data)] = EnergyChartGrid(new EnergyUsageHour(start, 0.4m, 0m, null)),
+            [nameof(EnergyUsageChart.Prices)] = prices,
+            [nameof(EnergyUsageChart.Locale)] = "en-US"
+        }));
+
+        Assert.Contains("US$0.350/kWh", html);
+        Assert.DoesNotContain("US$0.500/kWh", html);
+    }
+
+    [Fact]
+    public async Task Energy_chart_marks_an_hour_with_incomplete_price_coverage_unavailable()
+    {
+        var start = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var prices = new PriceAreaData(
+        [
+            new(start, start.AddMinutes(30), 0.2m, "USD", PricingBasis.ApplicableRetail,
+                MeasurementAvailability.Available, "Synthetic", start, start)
+        ], start.AddDays(1), start.AddMinutes(30));
+        var html = WebUtility.HtmlDecode(await RenderAsync<EnergyUsageChart>(new Dictionary<string, object?>
+        {
+            [nameof(EnergyUsageChart.Data)] = EnergyChartGrid(new EnergyUsageHour(start, 0.4m, 0m, null)),
+            [nameof(EnergyUsageChart.Prices)] = prices,
+            [nameof(EnergyUsageChart.Locale)] = "en-US"
+        }));
+
+        Assert.Contains("Price: Unavailable", html);
+        Assert.Contains("class=\"energy-bar-import\" x=", html);
+        Assert.DoesNotContain("US$0.200/kWh", html);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Energy_chart_rejects_overlapping_or_mixed_currency_prices(bool overlapping)
+    {
+        var start = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var prices = new PriceAreaData(
+        [
+            new(start, start.AddMinutes(overlapping ? 45 : 30), 0.2m, "USD", PricingBasis.ApplicableRetail,
+                MeasurementAvailability.Available, "Synthetic", start, start),
+            new(start.AddMinutes(30), start.AddHours(1), 0.8m, overlapping ? "USD" : "EUR",
+                PricingBasis.ApplicableRetail, MeasurementAvailability.Available, "Synthetic", start, start)
+        ], start.AddDays(1), start.AddHours(1));
+        var html = WebUtility.HtmlDecode(await RenderAsync<EnergyUsageChart>(new Dictionary<string, object?>
+        {
+            [nameof(EnergyUsageChart.Data)] = EnergyChartGrid(new EnergyUsageHour(start, 0.4m, 0m, null)),
+            [nameof(EnergyUsageChart.Prices)] = prices,
+            [nameof(EnergyUsageChart.Locale)] = "en-US"
+        }));
+
+        Assert.Contains("Price: Unavailable", html);
+        Assert.Contains("class=\"energy-bar-import\" x=", html);
+    }
+
+    [Fact]
+    public async Task Energy_chart_marks_incomplete_solar_totals_unavailable()
+    {
+        var start = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var html = WebUtility.HtmlDecode(await RenderAsync<EnergyUsageChart>(new Dictionary<string, object?>
+        {
+            [nameof(EnergyUsageChart.Data)] = EnergyChartGrid(
+                new EnergyUsageHour(start, 0.4m, 0.1m, 0.5m),
+                new EnergyUsageHour(start.AddHours(1), 0.4m, 0m, null)),
+            [nameof(EnergyUsageChart.Locale)] = "en-US"
+        }));
+
+        Assert.Contains("<span>Solar used directly</span> <strong>Unavailable</strong>", html);
+        Assert.Contains("Solar used directly: Unavailable", html);
+    }
+
+    [Fact]
+    public async Task Trend_chart_uses_elapsed_time_and_breaks_line_at_unavailable_measurements()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var html = await RenderAsync<TrendChart>(new Dictionary<string, object?>
+        {
+            [nameof(TrendChart.Title)] = "Battery",
+            [nameof(TrendChart.Unit)] = "%",
+            [nameof(TrendChart.Samples)] = new MeasurementSample[]
+            {
+                new(now.AddHours(-24), 0m), new(now.AddHours(-23), 100m),
+                new(now.AddHours(-22), null), new(now, 50m)
+            },
+            [nameof(TrendChart.Locale)] = "en-US"
+        });
+
+        Assert.Contains("M65,98 L78.54,18 M390,58", html);
+        Assert.Contains("Unavailable", html);
+        Assert.Contains("Battery (%)", WebUtility.HtmlDecode(html));
+    }
+
+    private static GridAreaData EnergyChartGrid(params EnergyUsageHour[] hours) =>
+        new(Measurement(EnergyRole.GridImportPower, 0m, MeasurementUnit.Watt, hours[0].StartUtc),
+            Measurement(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, hours[0].StartUtc))
+        {
+            EnergyTodayConfigured = true,
+            EnergyToday = hours
+        };
 
     private static Measurement Measurement(EnergyRole role, decimal value, MeasurementUnit unit, DateTimeOffset at) =>
         new(role, value, unit, MeasurementAvailability.Available, "Synthetic", at, at);
