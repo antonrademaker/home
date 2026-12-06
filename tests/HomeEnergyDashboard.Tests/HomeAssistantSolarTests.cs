@@ -64,6 +64,30 @@ public sealed class HomeAssistantSolarTests
     }
 
     [Fact]
+    public async Task Primary_weather_attribution_is_attached_and_incomplete_settings_hide_only_weather()
+    {
+        var source = CreateSource(new SolarHandler(), out var configuration);
+        configuration["Energy:Solar:WeatherAttribution:Name"] = "Example primary weather";
+        configuration["Energy:Solar:WeatherAttribution:Url"] = "https://primary.example/";
+        configuration["Energy:Solar:WeatherAttribution:LicenseUrl"] = "https://primary.example/licence";
+
+        var before = (SolarAreaData)await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+        Assert.Equal(new ForecastAttribution(
+            "Example primary weather", new Uri("https://primary.example/"), new Uri("https://primary.example/licence")),
+            before.WeatherAttribution);
+        Assert.NotEmpty(before.Weather);
+
+        configuration["Energy:Solar:WeatherAttribution:LicenseUrl"] = null;
+        var after = (SolarAreaData)await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        Assert.Contains("SolarWeatherAttributionIssue", after.Issues);
+        Assert.Empty(after.Weather);
+        Assert.Null(after.WeatherAttribution);
+        Assert.NotEmpty(after.Forecasts);
+        Assert.Equal(1500m, after.ProductionPower.Value);
+    }
+
+    [Fact]
     public async Task Separate_cloud_forecast_fills_missing_cloud_coverage_without_replacing_primary_weather()
     {
         var data = (SolarAreaData)await CreateSource(
@@ -74,6 +98,9 @@ public sealed class HomeAssistantSolarTests
         Assert.Equal(10m, weather.TemperatureCelsius);
         Assert.Equal("cloudy", weather.Condition);
         Assert.Equal(42m, weather.CloudCoveragePercent);
+        Assert.Equal(new ForecastAttribution(
+            "Example weather", new Uri("https://weather.example/"), new Uri("https://weather.example/licence")),
+            data.CloudAttribution);
         Assert.DoesNotContain("SolarWeatherIssue", data.Issues);
         Assert.DoesNotContain("SolarCloudForecastIssue", data.Issues);
 
@@ -81,6 +108,43 @@ public sealed class HomeAssistantSolarTests
             new SolarHandler(includeCloudForecast: true, primaryCloudCoverage: true), includeCloudForecast: true)
             .ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
         Assert.Equal(80m, Assert.Single(existingCoverage.Weather).CloudCoveragePercent);
+        Assert.Null(existingCoverage.CloudAttribution);
+    }
+
+    [Theory]
+    [InlineData("Name", null)]
+    [InlineData("Url", "javascript:alert(1)")]
+    [InlineData("Url", "https://user:password@weather.example/")]
+    [InlineData("Url", "https://weather.example/?token=synthetic")]
+    [InlineData("LicenseUrl", "http://weather.example/licence")]
+    public async Task Missing_or_invalid_attribution_disables_only_the_cloud_overlay(string field, string? value)
+    {
+        var source = CreateSource(new SolarHandler(includeCloudForecast: true), out var configuration, true);
+        configuration[$"Energy:Solar:CloudAttribution:{field}"] = value;
+
+        var data = (SolarAreaData)await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        Assert.Contains("SolarCloudAttributionIssue", data.Issues);
+        Assert.DoesNotContain("SolarWeatherIssue", data.Issues);
+        Assert.Null(Assert.Single(data.Weather).CloudCoveragePercent);
+        Assert.Equal(10m, data.Weather[0].TemperatureCelsius);
+        Assert.Null(data.CloudAttribution);
+        Assert.NotEmpty(data.Forecasts);
+    }
+
+    [Fact]
+    public async Task Changing_cloud_attribution_invalidates_cached_overlay()
+    {
+        var source = CreateSource(new SolarHandler(includeCloudForecast: true), out var configuration, true);
+        var before = (SolarAreaData)await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+        Assert.NotNull(before.CloudAttribution);
+
+        configuration["Energy:Solar:CloudAttribution:LicenseUrl"] = null;
+        var after = (SolarAreaData)await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        Assert.Contains("SolarCloudAttributionIssue", after.Issues);
+        Assert.Null(after.CloudAttribution);
+        Assert.Null(Assert.Single(after.Weather).CloudCoveragePercent);
     }
 
     [Fact]
@@ -217,6 +281,9 @@ public sealed class HomeAssistantSolarTests
         if (includeCloudForecast)
         {
             settings["Energy:EntityMappings:WeatherCloudForecast"] = "weather.synthetic_cloud";
+            settings["Energy:Solar:CloudAttribution:Name"] = "Example weather";
+            settings["Energy:Solar:CloudAttribution:Url"] = "https://weather.example/";
+            settings["Energy:Solar:CloudAttribution:LicenseUrl"] = "https://weather.example/licence";
         }
 
         configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();

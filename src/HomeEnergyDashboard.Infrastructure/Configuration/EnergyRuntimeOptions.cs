@@ -26,6 +26,15 @@ public sealed class SolarRuntimeOptions
     public string? ForecastEntryId { get; set; }
     public int RefreshSeconds { get; set; } = 900;
     public int HistoryDays { get; set; } = 30;
+    public ForecastAttributionRuntimeOptions WeatherAttribution { get; set; } = new();
+    public ForecastAttributionRuntimeOptions CloudAttribution { get; set; } = new();
+}
+
+public sealed class ForecastAttributionRuntimeOptions
+{
+    public string? Name { get; set; }
+    public string? Url { get; set; }
+    public string? LicenseUrl { get; set; }
 }
 
 public sealed class HomeAssistantRuntimeOptions

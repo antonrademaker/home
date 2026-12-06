@@ -131,6 +131,25 @@ public sealed partial class EnergyRuntimeConfiguration(IConfiguration configurat
         return false;
     }
 
+    public ForecastAttribution? GetForecastAttribution(ForecastAttributionRuntimeOptions attribution)
+    {
+        var name = attribution.Name?.Trim();
+        var url = AttributionUrl(attribution.Url);
+        var licenseUrl = AttributionUrl(attribution.LicenseUrl);
+        return string.IsNullOrEmpty(name) || name.Length > 100 || name.Any(char.IsControl) ||
+               url is null || licenseUrl is null
+            ? null
+            : new ForecastAttribution(name, url, licenseUrl);
+    }
+
+    private static Uri? AttributionUrl(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+        uri.Scheme == Uri.UriSchemeHttps && !string.IsNullOrEmpty(uri.Host) &&
+        string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) &&
+        string.IsNullOrEmpty(uri.Fragment)
+            ? uri
+            : null;
+
     private static bool IsValidScenario(string scenario) =>
         Enum.TryParse<SyntheticScenario>(scenario, true, out _);
 

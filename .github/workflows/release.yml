@@ -79,12 +79,15 @@ jobs:
         run: node --test tests/offline-service-worker.test.cjs tests/reconnect-modal.test.cjs tests/chart-scroll.test.cjs
       - name: Build OCI candidate
         shell: bash
+        env:
+          IMAGE_VERSION: ${{ steps.release.outputs.version_tag || 'development' }}
         run: |
           set -euo pipefail
           docker buildx build \
             --platform linux/amd64 \
             --provenance=mode=min,version=v1 \
             --sbom=true \
+            --build-arg "IMAGE_VERSION=$IMAGE_VERSION" \
             --output "type=oci,oci-artifact=true,dest=$RUNNER_TEMP/source.oci.tar" \
             .
       - name: Run privacy gate

@@ -120,6 +120,14 @@
                 </div>
                 }
             </div>
+            @if (Data.WeatherAttribution is { } weatherAttribution)
+            {
+                <WeatherForecastAttribution Attribution="weatherAttribution" Locale="@Locale" />
+            }
+            @if (Data.CloudAttribution is { } cloudAttribution)
+            {
+                <WeatherForecastAttribution Attribution="cloudAttribution" IsCloud="true" Locale="@Locale" />
+            }
             <div class="solar-key" aria-label="@Text("SolarChartKey")">
                 <span><i class="solar-forecast-swatch" aria-hidden="true"></i>@Text("SolarLatestForecast")</span>
                 <span><i class="solar-actual-swatch" aria-hidden="true"></i>@Text("SolarActual")</span>

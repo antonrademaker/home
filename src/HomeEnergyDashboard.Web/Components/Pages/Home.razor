@@ -1,6 +1,7 @@
 ﻿@page "/"
 @implements IAsyncDisposable
 @using HomeEnergyDashboard.Infrastructure.Configuration
+@using System.Reflection
 @inject IDashboardQuery DashboardQuery
 @inject IConfiguration Configuration
 @inject TimeProvider Clock
@@ -12,11 +13,16 @@
                DisplayTimeZone="_displayTimeZone"
                PriceColorCutoff="_priceColorCutoff"
                CoolingAdviceExplanation="@Configuration["Energy:Presentation:CoolingAdviceExplanation"]"
+               SourceNames="_sourceNames"
+               ImageVersion="@ImageVersion"
                Locale="@_locale"
                DisplaySettingsInvalid="_displaySettingsInvalid" />
 
 @code {
+    private static readonly string? ImageVersion =
+        typeof(Home).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
     private readonly CancellationTokenSource _stop = new();
+    private readonly Dictionary<EnergyArea, string> _sourceNames = [];
     private DashboardSnapshot _snapshot = default!;
     private DateTimeOffset _nowUtc;
     private TimeZoneInfo _displayTimeZone = TimeZoneInfo.Utc;
@@ -53,6 +59,24 @@
         _snapshot = DashboardQuery.GetSnapshot();
         _nowUtc = Clock.GetUtcNow();
         _displaySettingsInvalid = false;
+        _sourceNames.Clear();
+        foreach (var area in Enum.GetValues<EnergyArea>())
+        {
+            var source = Configuration[$"Energy:Presentation:SourceNames:{area}"]?.Trim();
+            if (string.IsNullOrEmpty(source))
+            {
+                continue;
+            }
+
+            if (source.Length > 100 || source.Any(char.IsControl))
+            {
+                _displaySettingsInvalid = true;
+            }
+            else
+            {
+                _sourceNames.Add(area, source);
+            }
+        }
 
         var configuredLocale = Configuration["Energy:Presentation:Locale"];
         try

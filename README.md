@@ -226,7 +226,8 @@ personal access token is needed. The package must be public: the workflow
 verifies anonymous access and checks that the version and full source-revision
 tags resolve to the inspected OCI index digest. It also copies the public index
 back and verifies that the referenced artifacts round-trip. No `latest` tag is
-published.
+published. The validated release tag is compiled into the image and displayed
+in the dashboard; candidate-only and local image builds show `development`.
 
 The first public release, [`v0.1.0`](https://github.com/antonrademaker/home/actions/runs/47501657297),
 passed these checks. An independent anonymous check confirmed that both tags
@@ -260,6 +261,12 @@ Open `http://localhost:8080`. Change the synthetic scenario at runtime without r
 ## Runtime configuration
 
 Non-secret settings are bound from the `Energy` configuration section and can be supplied by an external configuration source. Synthetic mode is the committed default. The `Energy:Presentation:Locale`, `Energy:Presentation:TimeZone`, `Energy:Presentation:ExpensivePriceCutoff`, and `Energy:Polling:*Seconds` settings are generic examples, not household values.
+
+The status section shows the source of each available area. Optionally set
+`Energy:Presentation:SourceNames:Prices`, `Solar`, `Grid`, `Vehicle`, or
+`Weather` to the actual provider names in private runtime configuration.
+Otherwise the adapter's source name is shown. Stale, loading, and unavailable
+states remain visible instead of a source name.
 
 Real-data mode is intentionally gated. Do not enable it until the provider integrations, semantic roles, and price basis have been verified. It requires a runtime Home Assistant base URL and token, plus explicit provider-coverage confirmation. Supply the token from a secret manager or deployment secret; never put it in source, a public manifest, frontend assets, or a container build argument. Entity mappings belong in private runtime configuration; an unmapped role is reported unavailable.
 
@@ -310,9 +317,17 @@ Configure these inputs privately:
 | `Energy:EntityMappings:SolarProductionEnergy` | Actual production energy statistic ID, not grid export |
 | `Energy:EntityMappings:SolarForecastSnapshots` | Restored HA sensor holding the fixed forecast archive |
 | `Energy:EntityMappings:WeatherForecast` | Weather entity supplying hourly temperature and condition forecasts |
+| `Energy:Solar:WeatherAttribution:Name` | Optional name of the primary weather forecast provider |
+| `Energy:Solar:WeatherAttribution:Url` | Public HTTPS link to the primary provider |
+| `Energy:Solar:WeatherAttribution:LicenseUrl` | Public HTTPS link to the primary data licence |
 | `Energy:EntityMappings:WeatherCloudForecast` | Optional second weather entity supplying hourly cloud coverage; only fills cloud values missing from `WeatherForecast` |
+| `Energy:Solar:CloudAttribution:Name` | Name of the optional cloud forecast provider |
+| `Energy:Solar:CloudAttribution:Url` | Public HTTPS link to that provider |
+| `Energy:Solar:CloudAttribution:LicenseUrl` | Public HTTPS link to the data licence |
 
-The adapter reads states over REST and calls only the data-returning `forecast_solar.get_forecast` action. It reads hourly weather with the websocket `weather/subscribe_forecast` command and closes the connection after the first forecast, and it reads statistics with `recorder/statistics_during_period`. Home Assistant authorizes both websocket commands for read-only users; the equivalent `weather.get_forecasts` and `recorder.get_statistics` actions require entity-control and administrator rights respectively. Forecast.Solar returns cached hourly `wh_period` energy, converted to kWh; it does not force provider refreshes. Weather temperatures are normalized to Celsius. An optional second weather entity can fill missing hourly cloud-coverage values; all other forecast fields stay with the primary weather entity. A Home Assistant Open-Meteo entity can provide this overlay, although its default model is selected automatically and is not guaranteed to be KNMI. Actual energy uses HA's hourly `change` statistics with requested kWh conversion, so HA handles cumulative-meter resets. Missing statistics and incomplete hours are never substituted with zero.
+The adapter reads states over REST and calls only the data-returning `forecast_solar.get_forecast` action. It reads hourly weather with the websocket `weather/subscribe_forecast` command and closes the connection after the first forecast, and it reads statistics with `recorder/statistics_during_period`. Home Assistant authorizes both websocket commands for read-only users; the equivalent `weather.get_forecasts` and `recorder.get_statistics` actions require entity-control and administrator rights respectively. Forecast.Solar returns cached hourly `wh_period` energy, converted to kWh; it does not force provider refreshes. Weather temperatures are normalized to Celsius. Configure all three primary weather-attribution settings when the provider requires credit; the provider, licence link, and indication of adjustments appear beside the forecast and in the status section. When any primary attribution setting is supplied but incomplete or invalid, the weather forecast is withheld and a warning is shown; solar data remains visible. Existing configurations with no primary attribution settings continue to show weather, and the operator is responsible for meeting the provider's terms.
+
+An optional second weather entity can fill missing hourly cloud-coverage values; all other forecast fields stay with the primary weather entity. The three cloud-attribution settings are required when this overlay is used. Configure public HTTPS links; URLs containing credentials, query strings, or fragments are rejected. Missing or invalid attribution disables only the overlay and displays a warning. The provider, licence link, and indication that data was combined appear beside the forecast and in the status section whenever the overlay contributes data. A Home Assistant Open-Meteo entity can provide this overlay, although its default model is selected automatically and is not guaranteed to be KNMI; follow its [attribution and licence requirements](https://open-meteo.com/en/licence) when configuring it. Actual energy uses HA's hourly `change` statistics with requested kWh conversion, so HA handles cumulative-meter resets. Missing statistics and incomplete hours are never substituted with zero.
 
 Use a token from a dedicated Home Assistant user in the built-in `system-read-only` group, restricted to local network login. Home Assistant tokens carry the full rights of their user, so do not use a token belonging to an administrator. The group is not selectable in the HA UI. Create the user with the administrator websocket command `config/auth/create` (`group_ids: ["system-read-only"]`, `local_only: true`) and add login credentials. Then log in as that user and create its long-lived token. Such a user can read states and the commands above but cannot control devices, write states, or call administrator actions.
 

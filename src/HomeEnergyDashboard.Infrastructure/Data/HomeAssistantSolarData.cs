@@ -69,8 +69,19 @@ public sealed partial class HomeAssistantEnergyDataSource
         var tomorrow = await ReadSolarPartAsync(
             () => ReadSolarSummaryAsync(options, EnergyRole.SolarForecastTomorrow, cancellationToken),
             "SolarForecastIssue", issues, cancellationToken);
+        var weatherAttributionSettings = options.Solar.WeatherAttribution;
+        var weatherAttribution = configuration.GetForecastAttribution(weatherAttributionSettings);
+        var invalidWeatherAttribution = weatherAttribution is null &&
+            (!string.IsNullOrWhiteSpace(weatherAttributionSettings.Name) ||
+             !string.IsNullOrWhiteSpace(weatherAttributionSettings.Url) ||
+             !string.IsNullOrWhiteSpace(weatherAttributionSettings.LicenseUrl));
         var weather = await ReadSolarPartAsync(async () =>
         {
+            if (invalidWeatherAttribution)
+            {
+                throw new EnergyDataUnavailableException("invalid-weather-attribution");
+            }
+
             var id = RequiredSolarEntity(options, EnergyRole.WeatherForecast);
             var response = await entityClient.ReadHourlyWeatherAsync(id, cancellationToken);
             if (!response.TryGetProperty(id, out var entity) || entity.ValueKind != JsonValueKind.Object ||
@@ -106,24 +117,42 @@ public sealed partial class HomeAssistantEnergyDataSource
                 hour.TemperatureCelsius is { } fahrenheit
                 ? hour with { TemperatureCelsius = (fahrenheit - 32m) * 5m / 9m }
                 : hour).ToArray());
-        }, "SolarWeatherIssue", issues, cancellationToken);
-        if (weather is not null &&
+        }, invalidWeatherAttribution ? "SolarWeatherAttributionIssue" : "SolarWeatherIssue", issues, cancellationToken);
+        ForecastAttribution? cloudAttribution = null;
+        if (weather is not null && weather.Hours.Any(hour => hour.CloudCoveragePercent is null) &&
             configuration.TryGetEntityId(options, EnergyRole.WeatherCloudForecast, out var cloudForecastId))
         {
-            var cloudHours = await ReadSolarPartAsync(
-                () => ReadHourlyCloudCoverageAsync(cloudForecastId, cancellationToken),
-                "SolarCloudForecastIssue", issues, cancellationToken);
-            if (cloudHours is not null)
+            var attribution = configuration.GetForecastAttribution(options.Solar.CloudAttribution);
+            if (attribution is null)
             {
-                var cloudCoverage = cloudHours.ToDictionary(hour => hour.StartUtc, hour => hour.CloudCoveragePercent);
-                weather = weather with
+                issues.Add("SolarCloudAttributionIssue");
+                logger?.LogWarning("Hourly cloud forecast skipped because its attribution configuration is invalid.");
+            }
+            else
+            {
+                var cloudHours = await ReadSolarPartAsync(
+                    () => ReadHourlyCloudCoverageAsync(cloudForecastId, cancellationToken),
+                    "SolarCloudForecastIssue", issues, cancellationToken);
+                if (cloudHours is not null)
                 {
-                    Hours = weather.Hours.Select(hour => hour.CloudCoveragePercent is not null
-                        ? hour
-                        : cloudCoverage.TryGetValue(hour.StartUtc, out var cloud)
-                            ? hour with { CloudCoveragePercent = cloud }
-                            : hour).ToArray()
-                };
+                    var cloudCoverage = cloudHours.ToDictionary(hour => hour.StartUtc, hour => hour.CloudCoveragePercent);
+                    var usedCloudCoverage = false;
+                    weather = weather with
+                    {
+                        Hours = weather.Hours.Select(hour =>
+                        {
+                            if (hour.CloudCoveragePercent is not null ||
+                                !cloudCoverage.TryGetValue(hour.StartUtc, out var cloud) || cloud is null)
+                            {
+                                return hour;
+                            }
+
+                            usedCloudCoverage = true;
+                            return hour with { CloudCoveragePercent = cloud };
+                        }).ToArray()
+                    };
+                    cloudAttribution = usedCloudCoverage ? attribution : null;
+                }
             }
         }
 
@@ -261,6 +290,8 @@ public sealed partial class HomeAssistantEnergyDataSource
             RemainingTodayKilowattHours = remaining?.Value,
             TomorrowKilowattHours = tomorrow?.Value,
             Weather = weather?.Hours ?? [],
+            WeatherAttribution = weather is { Hours.Count: > 0 } ? weatherAttribution : null,
+            CloudAttribution = cloudAttribution,
             ActualEnergy = actual ?? [],
             Baselines = baselines ?? [],
             ForecastRetrievedAtUtc = forecasts is null ? null : now,
