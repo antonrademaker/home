@@ -837,6 +837,19 @@ h3 {
 .area-status strong {
     color: #e8f0ed;
     font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.source-attribution,
+.dashboard-version {
+    margin: .9rem 0 0;
+    color: var(--muted);
+    font-size: .75rem;
+}
+
+.source-attribution a {
+    color: #c4d2ce;
 }
 
 .area-status .status-stale {

@@ -1,0 +1,12 @@
+<p class="source-attribution">
+    @DashboardText.Get(IsCloud ? "CloudForecastBy" : "WeatherForecastBy", Locale)
+    <a href="@Attribution.Url" target="_blank" rel="noopener noreferrer">@Attribution.Name</a>
+    · <a href="@Attribution.LicenseUrl" target="_blank" rel="noopener noreferrer">@DashboardText.Get("DataLicense", Locale)</a>
+    · @DashboardText.Get(IsCloud ? "CloudForecastCombined" : "WeatherForecastAdjusted", Locale)
+</p>
+
+@code {
+    [Parameter, EditorRequired] public ForecastAttribution Attribution { get; set; } = default!;
+    [Parameter] public bool IsCloud { get; set; }
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+}

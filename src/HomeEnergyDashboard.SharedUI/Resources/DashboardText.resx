@@ -35,7 +35,14 @@
   <data name="SolarCaptured" xml:space="preserve"><value>Captured at</value></data>
   <data name="SolarForecastIssue" xml:space="preserve"><value>Some solar forecast data is unavailable.</value></data>
   <data name="SolarWeatherIssue" xml:space="preserve"><value>Weather forecast unavailable. Solar data remains visible.</value></data>
+  <data name="SolarWeatherAttributionIssue" xml:space="preserve"><value>Weather forecast unavailable: its attribution settings are incomplete or invalid.</value></data>
   <data name="SolarCloudForecastIssue" xml:space="preserve"><value>Hourly cloud forecast unavailable. Other weather forecast data remains visible.</value></data>
+  <data name="SolarCloudAttributionIssue" xml:space="preserve"><value>Hourly cloud forecast unavailable: its attribution settings are missing or invalid.</value></data>
+  <data name="WeatherForecastBy" xml:space="preserve"><value>Weather forecast by</value></data>
+  <data name="CloudForecastBy" xml:space="preserve"><value>Cloud forecast by</value></data>
+  <data name="DataLicense" xml:space="preserve"><value>Data licence</value></data>
+  <data name="WeatherForecastAdjusted" xml:space="preserve"><value>units and presentation adjusted where needed</value></data>
+  <data name="CloudForecastCombined" xml:space="preserve"><value>combined with the primary weather forecast</value></data>
   <data name="SolarActualIssue" xml:space="preserve"><value>Actual hourly production is unavailable.</value></data>
   <data name="SolarBaselineIssue" xml:space="preserve"><value>The fixed forecast archive is not available yet.</value></data>
   <data name="WeatherSunny" xml:space="preserve"><value>Sunny</value></data>
@@ -138,6 +145,7 @@
   <data name="Loading" xml:space="preserve"><value>Loading</value></data>
   <data name="Available" xml:space="preserve"><value>Available</value></data>
   <data name="ReadingStatus" xml:space="preserve"><value>Reading status</value></data>
+  <data name="Version" xml:space="preserve"><value>Version</value></data>
   <data name="AgeDays" xml:space="preserve"><value>{0} days ago</value></data>
   <data name="AgeHours" xml:space="preserve"><value>{0} hours ago</value></data>
   <data name="AgeMinutes" xml:space="preserve"><value>{0} minutes ago</value></data>

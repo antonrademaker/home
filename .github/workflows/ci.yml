@@ -60,6 +60,7 @@ jobs:
             --platform linux/amd64 \
             --provenance=mode=min,version=v1 \
             --sbom=true \
+            --build-arg IMAGE_VERSION=development \
             --output "type=oci,oci-artifact=true,dest=$RUNNER_TEMP/source.oci.tar" \
             .
       - name: Run candidate privacy gate

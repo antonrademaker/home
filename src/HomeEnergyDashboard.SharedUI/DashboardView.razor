@@ -161,12 +161,21 @@
     <section class="area-status" aria-labelledby="area-status-heading">
         <h2 id="area-status-heading">@DashboardText.Get("ReadingStatus", Locale)</h2>
         <ul>
-            <li><span>@DashboardText.Get("ElectricityPrices", Locale)</span><strong class="@AvailabilityClass(Snapshot.Prices.Availability)">@AvailabilityLabel(Snapshot.Prices.Availability)</strong></li>
-            <li><span>@DashboardText.Get("SolarProduction", Locale)</span><strong class="@AvailabilityClass(Snapshot.Solar.Availability)">@AvailabilityLabel(Snapshot.Solar.Availability)</strong></li>
-            <li><span>@DashboardText.Get("NetPower", Locale)</span><strong class="@AvailabilityClass(Snapshot.Grid.Availability)">@AvailabilityLabel(Snapshot.Grid.Availability)</strong></li>
-            <li><span>@DashboardText.Get("VehicleCharging", Locale)</span><strong class="@AvailabilityClass(Snapshot.Vehicle.Availability)">@AvailabilityLabel(Snapshot.Vehicle.Availability)</strong></li>
-            <li><span>@DashboardText.Get("CurrentWeather", Locale)</span><strong class="@AvailabilityClass(Snapshot.Weather.Availability)">@AvailabilityLabel(Snapshot.Weather.Availability)</strong></li>
+            <li><span>@DashboardText.Get("ElectricityPrices", Locale)</span><strong class="@AvailabilityClass(Snapshot.Prices.Availability)" aria-label="@StatusDescription(EnergyArea.Prices, Snapshot.Prices.Availability)">@StatusLabel(EnergyArea.Prices, Snapshot.Prices.Availability)</strong></li>
+            <li><span>@DashboardText.Get("SolarProduction", Locale)</span><strong class="@AvailabilityClass(Snapshot.Solar.Availability)" aria-label="@StatusDescription(EnergyArea.Solar, Snapshot.Solar.Availability)">@StatusLabel(EnergyArea.Solar, Snapshot.Solar.Availability)</strong></li>
+            <li><span>@DashboardText.Get("NetPower", Locale)</span><strong class="@AvailabilityClass(Snapshot.Grid.Availability)" aria-label="@StatusDescription(EnergyArea.Grid, Snapshot.Grid.Availability)">@StatusLabel(EnergyArea.Grid, Snapshot.Grid.Availability)</strong></li>
+            <li><span>@DashboardText.Get("VehicleCharging", Locale)</span><strong class="@AvailabilityClass(Snapshot.Vehicle.Availability)" aria-label="@StatusDescription(EnergyArea.Vehicle, Snapshot.Vehicle.Availability)">@StatusLabel(EnergyArea.Vehicle, Snapshot.Vehicle.Availability)</strong></li>
+            <li><span>@DashboardText.Get("CurrentWeather", Locale)</span><strong class="@AvailabilityClass(Snapshot.Weather.Availability)" aria-label="@StatusDescription(EnergyArea.Weather, Snapshot.Weather.Availability)">@StatusLabel(EnergyArea.Weather, Snapshot.Weather.Availability)</strong></li>
         </ul>
+        @if (Snapshot.Solar.Data?.WeatherAttribution is { } weatherAttribution)
+        {
+            <WeatherForecastAttribution Attribution="weatherAttribution" Locale="@Locale" />
+        }
+        @if (Snapshot.Solar.Data?.CloudAttribution is { } cloudAttribution)
+        {
+            <WeatherForecastAttribution Attribution="cloudAttribution" IsCloud="true" Locale="@Locale" />
+        }
+        <p class="dashboard-version">@DashboardText.Get("Version", Locale): @(ImageVersion ?? DashboardText.Get("Unavailable", Locale))</p>
     </section>
 </main>
 
@@ -178,6 +187,8 @@
     [Parameter] public decimal PriceColorCutoff { get; set; } = PriceColorScale.DefaultExpensiveCutoff;
     [Parameter] public string? CoolingAdviceExplanation { get; set; }
     [Parameter] public bool DisplaySettingsInvalid { get; set; }
+    [Parameter] public IReadOnlyDictionary<EnergyArea, string> SourceNames { get; set; } = new Dictionary<EnergyArea, string>();
+    [Parameter] public string? ImageVersion { get; set; }
 
     private string FormatAdviceInput(AdviceInput input) => input.State switch
     {
@@ -282,6 +293,37 @@
         AreaAvailability.Unavailable => DashboardText.Get("Unavailable", Locale),
         _ => throw new ArgumentOutOfRangeException(nameof(availability), availability, "Unknown area availability.")
     };
+
+    private string StatusLabel(EnergyArea area, AreaAvailability availability)
+    {
+        if (availability != AreaAvailability.Available)
+        {
+            return AvailabilityLabel(availability);
+        }
+
+        if (SourceNames.TryGetValue(area, out var configured) && !string.IsNullOrWhiteSpace(configured))
+        {
+            return configured.Trim();
+        }
+
+        var source = area switch
+        {
+            EnergyArea.Prices => Snapshot.Prices.Data?.Intervals.FirstOrDefault()?.Source,
+            EnergyArea.Solar => Snapshot.Solar.Data?.ProductionPower.Source,
+            EnergyArea.Grid => Snapshot.Grid.Data?.ImportPower.Source,
+            EnergyArea.Vehicle => Snapshot.Vehicle.Data?.ChargingPower.Source,
+            EnergyArea.Weather => Snapshot.Weather.Data?.OutsideTemperature.Source,
+            _ => throw new ArgumentOutOfRangeException(nameof(area), area, "Unknown energy area.")
+        };
+        return string.IsNullOrWhiteSpace(source) ? AvailabilityLabel(availability) : source;
+    }
+
+    private string StatusDescription(EnergyArea area, AreaAvailability availability)
+    {
+        var status = AvailabilityLabel(availability);
+        var label = StatusLabel(area, availability);
+        return status == label ? status : $"{status}: {label}";
+    }
 
     private static string AvailabilityClass(AreaAvailability availability) =>
         $"status-{availability.ToString().ToLowerInvariant()}";

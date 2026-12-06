@@ -16,11 +16,15 @@ public sealed record SolarAreaData(
     public decimal? RemainingTodayKilowattHours { get; init; }
     public decimal? TomorrowKilowattHours { get; init; }
     public IReadOnlyList<SolarWeatherHour> Weather { get; init; } = [];
+    public ForecastAttribution? WeatherAttribution { get; init; }
+    public ForecastAttribution? CloudAttribution { get; init; }
     public IReadOnlyList<SolarEnergyHour> ActualEnergy { get; init; } = [];
     public IReadOnlyList<SolarForecastSnapshot> Baselines { get; init; } = [];
     public IReadOnlyList<string> Issues { get; init; } = [];
     public DateTimeOffset? ForecastRetrievedAtUtc { get; init; }
 }
+
+public sealed record ForecastAttribution(string Name, Uri Url, Uri LicenseUrl);
 
 public sealed record GridAreaData(
     Measurement ImportPower,

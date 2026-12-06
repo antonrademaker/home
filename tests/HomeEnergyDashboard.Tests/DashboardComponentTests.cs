@@ -164,6 +164,101 @@ public sealed class DashboardComponentTests
     }
 
     [Fact]
+    public async Task Dashboard_status_shows_source_names_only_for_available_areas_and_the_image_version()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var solar = new SolarAreaData(Measurement(EnergyRole.SolarProductionPower, 500m, MeasurementUnit.Watt, now), []);
+        var grid = new GridAreaData(
+            Measurement(EnergyRole.GridImportPower, 300m, MeasurementUnit.Watt, now),
+            Measurement(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, now));
+        var snapshot = new DashboardSnapshot(
+            new(new PriceAreaData([Price(now, now.AddHours(1), 0.1m)], now.AddHours(1), now.AddHours(1)),
+                AreaAvailability.Available, now),
+            new(solar, AreaAvailability.Available, now),
+            new(grid, AreaAvailability.Stale, now),
+            new(null, AreaAvailability.Loading, null))
+        {
+            Weather = new(null, AreaAvailability.Unavailable, null)
+        };
+        var html = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot,
+            [nameof(DashboardView.NowUtc)] = now,
+            [nameof(DashboardView.SourceNames)] = new Dictionary<EnergyArea, string>
+            {
+                [EnergyArea.Prices] = "Example & provider",
+                [EnergyArea.Grid] = "Old source",
+                [EnergyArea.Vehicle] = "Loading source"
+            },
+            [nameof(DashboardView.ImageVersion)] = "v9.8.7",
+            [nameof(DashboardView.Locale)] = "nl-NL"
+        });
+        var status = html.Split("<section class=\"area-status\"", StringSplitOptions.None)[1];
+
+        Assert.Contains("aria-label=\"Beschikbaar: Example &amp; provider\">Example &amp; provider", status);
+        Assert.Contains("aria-label=\"Beschikbaar: Synthetic\">Synthetic", status);
+        Assert.Contains("aria-label=\"Verouderd\">Verouderd", status);
+        Assert.Contains("aria-label=\"Laden\">Laden", status);
+        Assert.Contains("aria-label=\"Niet beschikbaar\">Niet beschikbaar", status);
+        Assert.DoesNotContain("Old source", status);
+        Assert.DoesNotContain("Loading source", status);
+        Assert.Contains("Versie: v9.8.7", status);
+    }
+
+    [Fact]
+    public async Task Weather_attributions_appear_beside_the_forecast_and_in_the_status_section()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var solar = new SolarAreaData(
+            Measurement(EnergyRole.SolarProductionPower, 500m, MeasurementUnit.Watt, now),
+            [new Forecast(EnergyRole.SolarProductionForecast, ForecastQuantity.Energy, 0.5m,
+                MeasurementUnit.KilowattHour, now, now.AddHours(1), "Synthetic", null, now)])
+        {
+            Weather = [new SolarWeatherHour(now, 10m, "cloudy", 42m)],
+            WeatherAttribution = new ForecastAttribution(
+                "Example primary", new Uri("https://primary.example/"), new Uri("https://primary.example/licence")),
+            CloudAttribution = new ForecastAttribution(
+                "Example weather", new Uri("https://weather.example/"), new Uri("https://weather.example/licence"))
+        };
+        var snapshot = new DashboardSnapshot(
+            new(null, AreaAvailability.Unavailable, null),
+            new(solar, AreaAvailability.Available, now),
+            new(null, AreaAvailability.Unavailable, null),
+            new(null, AreaAvailability.Unavailable, null));
+        var html = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot,
+            [nameof(DashboardView.NowUtc)] = now,
+            [nameof(DashboardView.Locale)] = "nl-NL"
+        });
+        var forecast = html.Split("<section class=\"forecast-section\"", StringSplitOptions.None)[1]
+            .Split("</section>", StringSplitOptions.None)[0];
+        var status = html.Split("<section class=\"area-status\"", StringSplitOptions.None)[1];
+
+        foreach (var section in new[] { forecast, status })
+        {
+            Assert.Contains("href=\"https://primary.example/\"", section);
+            Assert.Contains("href=\"https://primary.example/licence\"", section);
+            Assert.Contains("Example primary", section);
+            Assert.Contains("eenheden en weergave waar nodig aangepast", section);
+            Assert.Contains("href=\"https://weather.example/\"", section);
+            Assert.Contains("href=\"https://weather.example/licence\"", section);
+            Assert.Contains("Example weather", section);
+            Assert.Contains("samengevoegd met de primaire weersverwachting", section);
+        }
+
+        var withoutOverlay = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot with
+            {
+                Solar = snapshot.Solar with { Data = solar with { WeatherAttribution = null, CloudAttribution = null } }
+            },
+            [nameof(DashboardView.NowUtc)] = now
+        });
+        Assert.DoesNotContain("source-attribution", withoutOverlay);
+    }
+
+    [Fact]
     public async Task Dashboard_shows_export_as_negative_net_power_and_normalizes_kilowatts()
     {
         var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);

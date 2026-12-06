@@ -35,7 +35,14 @@
   <data name="SolarCaptured" xml:space="preserve"><value>Vastgelegd op</value></data>
   <data name="SolarForecastIssue" xml:space="preserve"><value>Een deel van de zonvoorspelling is niet beschikbaar.</value></data>
   <data name="SolarWeatherIssue" xml:space="preserve"><value>De weersverwachting is niet beschikbaar. Zongegevens blijven zichtbaar.</value></data>
+  <data name="SolarWeatherAttributionIssue" xml:space="preserve"><value>De weersverwachting is niet beschikbaar: de bronvermelding is onvolledig of ongeldig.</value></data>
   <data name="SolarCloudForecastIssue" xml:space="preserve"><value>De uurlijkse bewolkingsverwachting is niet beschikbaar. De overige weersverwachting blijft zichtbaar.</value></data>
+  <data name="SolarCloudAttributionIssue" xml:space="preserve"><value>De bewolkingsverwachting is niet beschikbaar: de bronvermelding ontbreekt of is ongeldig.</value></data>
+  <data name="WeatherForecastBy" xml:space="preserve"><value>Weersverwachting van</value></data>
+  <data name="CloudForecastBy" xml:space="preserve"><value>Bewolkingsverwachting van</value></data>
+  <data name="DataLicense" xml:space="preserve"><value>Datalicentie</value></data>
+  <data name="WeatherForecastAdjusted" xml:space="preserve"><value>eenheden en weergave waar nodig aangepast</value></data>
+  <data name="CloudForecastCombined" xml:space="preserve"><value>samengevoegd met de primaire weersverwachting</value></data>
   <data name="SolarActualIssue" xml:space="preserve"><value>Werkelijke uurproductie is niet beschikbaar.</value></data>
   <data name="SolarBaselineIssue" xml:space="preserve"><value>Het archief met vaste voorspellingen is nog niet beschikbaar.</value></data>
   <data name="WeatherSunny" xml:space="preserve"><value>Zonnig</value></data>
@@ -138,6 +145,7 @@
   <data name="Loading" xml:space="preserve"><value>Laden</value></data>
   <data name="Available" xml:space="preserve"><value>Beschikbaar</value></data>
   <data name="ReadingStatus" xml:space="preserve"><value>Status van metingen</value></data>
+  <data name="Version" xml:space="preserve"><value>Versie</value></data>
   <data name="AgeDays" xml:space="preserve"><value>{0} dagen geleden</value></data>
   <data name="AgeHours" xml:space="preserve"><value>{0} uur geleden</value></data>
   <data name="AgeMinutes" xml:space="preserve"><value>{0} minuten geleden</value></data>

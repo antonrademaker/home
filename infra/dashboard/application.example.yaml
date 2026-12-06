@@ -20,7 +20,17 @@ data:
   # Optional: Energy__CoolingAdviceInputs__0: sensor.example_indoor_temperature
   # Optional: Energy__EnergyUsage__ImportEntities__0: sensor.example_energy_import
   # Optional: Energy__EnergyUsage__ExportEntities__0: sensor.example_energy_export
+  # Optional: Energy__Presentation__SourceNames__Prices: Example price source
+  # Optional: Energy__Presentation__SourceNames__Solar: Example solar source
+  # Optional primary weather attribution (set all three together):
+  # Energy__Solar__WeatherAttribution__Name: Example primary weather source
+  # Energy__Solar__WeatherAttribution__Url: https://primary-weather.example/
+  # Energy__Solar__WeatherAttribution__LicenseUrl: https://primary-weather.example/licence
   # Optional: Energy__EntityMappings__WeatherCloudForecast: weather.example_cloud_forecast
+  # Required for the optional cloud forecast:
+  # Energy__Solar__CloudAttribution__Name: Example weather source
+  # Energy__Solar__CloudAttribution__Url: https://weather.example/
+  # Energy__Solar__CloudAttribution__LicenseUrl: https://weather.example/licence
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -6,7 +6,16 @@ COPY src/HomeEnergyDashboard.Core/ src/HomeEnergyDashboard.Core/
 COPY src/HomeEnergyDashboard.Infrastructure/ src/HomeEnergyDashboard.Infrastructure/
 COPY src/HomeEnergyDashboard.SharedUI/ src/HomeEnergyDashboard.SharedUI/
 COPY src/HomeEnergyDashboard.Web/ src/HomeEnergyDashboard.Web/
-RUN dotnet publish src/HomeEnergyDashboard.Web/HomeEnergyDashboard.Web.csproj --configuration Release --output /app/publish
+ARG IMAGE_VERSION=development
+RUN case "$IMAGE_VERSION" in \
+      development) ;; \
+      *[!0-9.v]* | "") echo "Invalid image version." >&2; exit 1 ;; \
+      *) printf '%s\n' "$IMAGE_VERSION" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
+         || { echo "Invalid image version." >&2; exit 1; } ;; \
+    esac \
+    && dotnet publish src/HomeEnergyDashboard.Web/HomeEnergyDashboard.Web.csproj \
+       --configuration Release --output /app/publish \
+       "-p:InformationalVersion=$IMAGE_VERSION" -p:IncludeSourceRevisionInInformationalVersion=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:529e320c926237e4e65460db697c580d8f83c0c573bb340e6846a7e8d46cb8bf AS runtime
 WORKDIR /app
