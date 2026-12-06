@@ -75,6 +75,10 @@ public sealed class EnergyPollingServiceTests
                 EnergyArea.Vehicle => Task.FromResult<EnergyAreaData>(new VehicleAreaData(
                     Measurement(EnergyRole.VehicleChargingPower, 0m, MeasurementUnit.Watt),
                     Measurement(EnergyRole.VehicleBatteryPercentage, 80m, MeasurementUnit.Percent))),
+                EnergyArea.Weather => Task.FromResult<EnergyAreaData>(new WeatherAreaData(
+                    Measurement(EnergyRole.OutsideTemperature, 10m, MeasurementUnit.Celsius),
+                    Measurement(EnergyRole.RainRate, 0m, MeasurementUnit.MillimetersPerHour),
+                    Measurement(EnergyRole.OpenWindowsForCooling, 0m, MeasurementUnit.State))),
                 _ => throw new ArgumentOutOfRangeException(nameof(area), area, "Unknown energy area.")
             };
         }

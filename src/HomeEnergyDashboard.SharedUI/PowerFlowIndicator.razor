@@ -1,32 +1,44 @@
 <section class="@CardClass" aria-labelledby="power-flow-heading">
-    <div>
-        <h2 id="power-flow-heading">@DashboardText.Get("PowerFlowStatus", Locale)</h2>
-    </div>
+    <details class="card-details">
+        <summary>
+            <div>
+                <h2 id="power-flow-heading">@DashboardText.Get("PowerFlowStatus", Locale)</h2>
+            </div>
 
-    <div class="flow-diagram" aria-hidden="true">
-        <span class="flow-node">@SourceLabel</span>
-        <svg class="flow-arrow" viewBox="0 0 160 32" focusable="false">
-            <line x1="8" y1="16" x2="152" y2="16" />
-            @if (State is FlowState.DrawingFromGrid or FlowState.LocalSupply)
-            {
-                <path class="flow-arrow-head" d="M140 5 L155 16 L140 27" />
-            }
-            else if (State == FlowState.ExportingToGrid)
-            {
-                <path class="flow-arrow-head" d="M20 5 L5 16 L20 27" />
-            }
-        </svg>
-        <span class="flow-node">@DestinationLabel</span>
-        <span class="flow-light" aria-hidden="true"></span>
-    </div>
+            <div class="flow-diagram" aria-hidden="true">
+                <span class="flow-node">@SourceLabel</span>
+                <svg class="flow-arrow" viewBox="0 0 160 32" focusable="false">
+                    <line x1="8" y1="16" x2="152" y2="16" />
+                    @if (State is FlowState.DrawingFromGrid or FlowState.LocalSupply)
+                    {
+                        <path class="flow-arrow-head" d="M140 5 L155 16 L140 27" />
+                    }
+                    else if (State == FlowState.ExportingToGrid)
+                    {
+                        <path class="flow-arrow-head" d="M20 5 L5 16 L20 27" />
+                    }
+                </svg>
+                <span class="flow-node">@DestinationLabel</span>
+                <span class="flow-light" aria-hidden="true"></span>
+            </div>
 
-    <p class="flow-status" role="status">@StatusText</p>
-    @if (IsStale)
-    {
-        <p class="flow-freshness">@DashboardText.Get("FlowStale", Locale)</p>
-    }
+            <p class="flow-status" role="status">@StatusText</p>
+            @if (IsStale)
+            {
+                <p class="flow-freshness">@DashboardText.Get("FlowStale", Locale)</p>
+            }
+        </summary>
+        <div class="card-detail-content">
+            <dl class="flow-breakdown">
+                <div><dt>@DashboardText.Get("SolarProduction", Locale)</dt><dd>@FormatWatts(SolarAvailability == AreaAvailability.Unavailable ? null : SolarProduction)</dd></div>
+                <div><dt>@DashboardText.Get("GridImport", Locale)</dt><dd>@FormatWatts(GridData?.ImportPower)</dd></div>
+                <div><dt>@DashboardText.Get("GridExport", Locale)</dt><dd>@FormatWatts(GridData?.ExportPower)</dd></div>
+                <div><dt>@DashboardText.Get("FlowEstimatedHomeUse", Locale)</dt><dd>@FormatWatts(EstimatedHomeUse)</dd></div>
+            </dl>
+            <p class="reading-detail">@DashboardText.Get("FlowDetail", Locale)</p>
+        </div>
+    </details>
 </section>
-
 @code {
     [Parameter] public GridAreaData? GridData { get; set; }
     [Parameter] public AreaAvailability GridAvailability { get; set; } = AreaAvailability.Loading;
@@ -54,18 +66,19 @@
                 return FlowState.Unavailable;
             }
 
-            if (import.Value < 0 || export.Value < 0 ||
-                import.Value > 0 && export.Value > 0)
+            if (import.Value < 0 || export.Value < 0)
             {
                 return FlowState.Unavailable;
             }
 
-            if (import.Value > 0)
+            // Phases can import and export simultaneously; the net value decides the direction.
+            var net = import.Value - export.Value;
+            if (net > 0)
             {
                 return FlowState.DrawingFromGrid;
             }
 
-            if (export.Value > 0)
+            if (net < 0)
             {
                 return FlowState.ExportingToGrid;
             }
@@ -107,6 +120,20 @@
         FlowState.NoGridFlow => "FlowNoGridFlow",
         _ => "FlowUnavailable"
     }, Locale);
+
+    private decimal? EstimatedHomeUse =>
+        State is FlowState.Unavailable or FlowState.Loading ||
+        SolarAvailability == AreaAvailability.Unavailable ||
+        SolarProduction is null || !HasValue(SolarProduction)
+            ? null
+            : SolarProduction.Value!.Value + GridData!.ImportPower.Value!.Value - GridData.ExportPower.Value!.Value;
+
+    private string FormatWatts(Measurement? measurement) =>
+        FormatWatts(measurement is not null && HasValue(measurement) ? measurement.Value : null);
+
+    private string FormatWatts(decimal? watts) => watts is { } value
+        ? $"{value.ToString("N0", CultureInfo.GetCultureInfo(Locale))} {DashboardText.Get("UnitWatt", Locale)}"
+        : DashboardText.Get("Unavailable", Locale);
 
     private static bool HasValue(Measurement measurement) =>
         measurement.Value is not null &&

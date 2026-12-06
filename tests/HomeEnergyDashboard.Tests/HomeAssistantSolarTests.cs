@@ -32,12 +32,12 @@ public sealed class HomeAssistantSolarTests
         Assert.Equal(3m, data.TomorrowKilowattHours);
         Assert.Equal(10m, data.Weather[0].TemperatureCelsius);
         Assert.Equal(80m, data.Weather[0].CloudCoveragePercent);
-        Assert.Equal("Synthetic weather attribution", data.WeatherAttribution);
         Assert.Equal(24, data.ActualEnergy.Count);
         Assert.Equal(0.8m, data.ActualEnergy.Sum(hour => hour.KilowattHours));
         Assert.Equal(1m, Assert.Single(Assert.Single(data.Baselines).Hours).Value);
         Assert.Null(data.Baselines[0].Hours[0].GeneratedAtUtc);
         Assert.DoesNotContain("private-unrelated", JsonSerializer.Serialize(data));
+        Assert.DoesNotContain("Synthetic weather attribution", JsonSerializer.Serialize(data));
         Assert.DoesNotContain("synthetic-test-token", JsonSerializer.Serialize(data));
         Assert.Equal("wss://ha.example/api/websocket", handler.WebSocket.LastUri?.ToString());
 

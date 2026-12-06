@@ -13,7 +13,12 @@ public enum EnergyRole
     SolarForecastTomorrow,
     SolarProductionEnergy,
     SolarForecastSnapshots,
-    WeatherForecast
+    WeatherForecast,
+    VehicleRange,
+    VehicleClimateActive,
+    OutsideTemperature,
+    RainRate,
+    OpenWindowsForCooling
 }
 
 public enum MeasurementUnit
@@ -23,7 +28,10 @@ public enum MeasurementUnit
     WattHour,
     KilowattHour,
     Percent,
-    State
+    State,
+    Kilometer,
+    Celsius,
+    MillimetersPerHour
 }
 
 public enum ForecastQuantity
@@ -45,7 +53,8 @@ public enum EnergyArea
     Prices,
     Solar,
     Grid,
-    Vehicle
+    Vehicle,
+    Weather
 }
 
 public enum AreaAvailability

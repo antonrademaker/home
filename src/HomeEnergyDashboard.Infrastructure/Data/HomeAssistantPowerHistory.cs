@@ -19,11 +19,11 @@ public sealed partial class HomeAssistantEnergyDataSource
         var history = await ReadPowerHistoryPartAsync(
             options, EnergyArea.Grid, [EnergyRole.GridImportPower, EnergyRole.GridExportPower], cancellationToken);
         var samples = history is null ? [] : NetPowerHistory(history);
-        return new GridAreaData(import, export)
+        return await WithEnergyTodayAsync(new GridAreaData(import, export)
         {
             NetPowerHistory = samples,
             PowerHistoryUnavailable = history is null || samples.Count(sample => sample.Watts is not null) < 2
-        };
+        }, options, cancellationToken);
     }
 
     private static SolarAreaData WithPowerHistory(SolarAreaData solar, PowerHistoryCache? history) => solar with
@@ -46,6 +46,8 @@ public sealed partial class HomeAssistantEnergyDataSource
                     ? id : throw new EnergyDataUnavailableException("power-history-entity-mapping-missing"));
             var settings = JsonSerializer.Serialize(new { options.HomeAssistant, mappings });
             var now = timeProvider.GetUtcNow();
+            // Home Assistant stores microseconds, so the initial state at the start time loses the last tick digit.
+            now = now.AddTicks(-(now.Ticks % 10));
             _powerHistories.TryGetValue(area, out var previous);
             if (previous is not null && (previous.Configuration != settings || previous.RetrievedAtUtc > now))
             {
@@ -191,7 +193,7 @@ public sealed partial class HomeAssistantEnergyDataSource
             if (group.Any(item => !item.Sample.IsInitial))
             {
                 result.Add(new PowerSample(group.Key,
-                    import is { } importWatts && export is { } exportWatts && !(importWatts > 0 && exportWatts > 0)
+                    import is { } importWatts && export is { } exportWatts && importWatts >= 0 && exportWatts >= 0
                         ? importWatts - exportWatts : null));
             }
         }

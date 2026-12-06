@@ -12,6 +12,7 @@
     --accent: #76d6bc;
     --highlight: #b6e783;
     --warning: #f0bf79;
+    --generation: #58a6ff;
 }
 
 * {
@@ -53,6 +54,17 @@ h1 {
     font-size: clamp(2rem, 5vw, 3.25rem);
     letter-spacing: -.045em;
     line-height: 1.08;
+}
+
+/* FocusOnNavigate moves focus to the heading for screen readers; it is not interactive. */
+h1:focus {
+    outline: none;
+}
+
+.advice-inputs-heading {
+    margin: .75rem 0 .5rem;
+    color: var(--muted);
+    font-size: .8rem;
 }
 
 h2 {
@@ -109,6 +121,34 @@ h3 {
 
 .power-flow-card h2 {
     font-size: 1rem;
+}
+
+.power-flow-card > .card-details > summary {
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+}
+
+.flow-breakdown {
+    display: grid;
+    gap: .35rem;
+    margin: 0 0 .75rem;
+    font-size: .8rem;
+}
+
+.flow-breakdown div {
+    display: flex;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.flow-breakdown dt {
+    color: var(--muted);
+}
+
+.flow-breakdown dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
 }
 
 .flow-drawingfromgrid {
@@ -178,19 +218,25 @@ h3 {
     font-size: .75rem;
 }
 
-.vehicle-section {
+.vehicle-section,
+.weather-section {
     margin-top: 1.2rem;
 }
 
-.vehicle-grid {
+.vehicle-grid,
+.weather-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .85rem;
+}
+
+.weather-grid > .reading-card:last-child {
+    grid-column: 1 / -1;
 }
 
 .reading-value {
     margin-bottom: .35rem;
-    color: #f5faf7;
+    color: var(--reading-value-color, #f5faf7);
     font-size: clamp(1.8rem, 4vw, 2.3rem);
     font-variant-numeric: tabular-nums;
     font-weight: 650;
@@ -205,7 +251,7 @@ h3 {
 }
 
 .reading-unit {
-    color: var(--accent);
+    color: var(--reading-color, var(--accent));
     font-size: .58em;
     font-weight: 550;
     letter-spacing: 0;
@@ -226,7 +272,7 @@ h3 {
 
 .reading-sparkline path {
     fill: none;
-    stroke: var(--accent);
+    stroke: var(--reading-color, var(--accent));
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -235,7 +281,173 @@ h3 {
 
 .current-price-card {
     --price-color: var(--muted);
-    border-color: color-mix(in srgb, var(--price-color) 42%, var(--border));
+    border-color: transparent;
+}
+
+.card-details > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.card-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.card-details > summary:focus-visible {
+    outline: 2px solid var(--highlight);
+    outline-offset: .35rem;
+    border-radius: .25rem;
+}
+
+.calculated-badge {
+    margin-left: .35rem;
+    padding: .1rem .45rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: .7rem;
+    font-weight: 500;
+    vertical-align: middle;
+}
+
+.card-details[open] .reading-sparkline {
+    display: none;
+}
+
+.energy-today {
+    margin-bottom: 2rem;
+    padding: 1.2rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+}
+
+.energy-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem 1.2rem;
+    margin: 0 0 .8rem;
+    padding: 0;
+    list-style: none;
+    font-size: .85rem;
+    color: var(--muted);
+}
+
+.energy-legend li::before {
+    content: "";
+    display: inline-block;
+    width: .7rem;
+    height: .7rem;
+    margin-right: .4rem;
+    border-radius: 2px;
+    background: var(--energy-color);
+}
+
+.energy-legend strong {
+    color: var(--text, #eef5f2);
+}
+
+.energy-import { --energy-color: #ef8175; }
+.energy-solar { --energy-color: #1e90ff; }
+.energy-export { --energy-color: var(--accent); }
+
+.energy-plot {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: .5rem;
+    margin-top: .75rem;
+}
+
+.energy-y-axis {
+    position: relative;
+    min-width: 3.5rem;
+    height: 11rem;
+}
+
+.energy-y-axis span,
+.energy-x-axis span {
+    position: absolute;
+    color: #a7b9b4;
+    font-size: .75rem;
+    white-space: nowrap;
+}
+
+.energy-y-axis span {
+    right: 0;
+    transform: translateY(-50%);
+}
+
+.energy-chart {
+    display: block;
+    width: 100%;
+    height: 11rem;
+    overflow: visible;
+}
+
+.energy-x-axis {
+    position: relative;
+    height: 1.25rem;
+}
+
+.energy-x-axis span {
+    top: .25rem;
+}
+
+.energy-bar-import { fill: #ef8175; }
+.energy-bar-solar { fill: #1e90ff; }
+.energy-bar-export { fill: var(--accent); }
+
+.card-detail-content {
+    margin-top: 1rem;
+    padding-top: .75rem;
+    border-top: 1px solid var(--border);
+}
+
+.card-detail-content a {
+    display: inline-block;
+    margin-top: .75rem;
+    color: var(--accent);
+}
+
+.trend-panel {
+    margin-top: 1rem;
+}
+
+.trend-panel h4 {
+    margin: 0 0 .5rem;
+    color: var(--muted);
+    font-size: .75rem;
+    font-weight: 500;
+}
+
+.trend-chart {
+    display: block;
+    width: 100%;
+}
+
+.trend-line {
+    fill: none;
+    stroke: var(--reading-color, var(--generation));
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+}
+
+.trend-values {
+    margin-top: .75rem;
+    color: var(--muted);
+    font-size: .75rem;
+}
+
+.trend-values summary {
+    cursor: pointer;
+}
+
+.trend-values .interval-table-scroll {
+    max-height: 14rem;
+}
+
+.weather-grid .reading-value {
+    font-size: clamp(1.5rem, 3vw, 2rem);
 }
 
 .current-price-card .reading-value {
@@ -252,11 +464,6 @@ h3 {
 
 .solar-summary {
     margin-bottom: 1rem;
-}
-
-.dashboard-attribution {
-    margin-top: 1.5rem;
-    font-size: .75rem;
 }
 
 .solar-date,
@@ -654,6 +861,11 @@ h3 {
 }
 
 @media (max-width: 620px) {
+    .vehicle-grid,
+    .weather-grid {
+        grid-template-columns: 1fr;
+    }
+
     .section-heading {
         align-items: flex-start;
         flex-direction: column;
@@ -700,14 +912,14 @@ h3 {
     }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .reading-card,
-    .forecast-card {
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .reading-card:has(.card-details),
+    .power-flow-card:has(.card-details) {
         transition: border-color 160ms ease, transform 160ms ease;
     }
 
-    .reading-card:hover,
-    .forecast-card:hover {
+    .reading-card:has(.card-details):hover,
+    .power-flow-card:has(.card-details):hover {
         transform: translateY(-2px);
         border-color: #45605f;
     }

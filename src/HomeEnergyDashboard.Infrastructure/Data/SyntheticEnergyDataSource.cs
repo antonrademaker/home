@@ -44,6 +44,7 @@ public sealed class SyntheticEnergyDataSource(
             EnergyArea.Solar => CreateSolar(now, retrievedAt, availability, scenario),
             EnergyArea.Grid => CreateGrid(retrievedAt, availability, scenario),
             EnergyArea.Vehicle => CreateVehicle(retrievedAt, availability, scenario),
+            EnergyArea.Weather => CreateWeather(retrievedAt, availability, scenario),
             _ => throw new ArgumentOutOfRangeException(nameof(area))
         };
 
@@ -149,8 +150,23 @@ public sealed class SyntheticEnergyDataSource(
 
         return new GridAreaData(import, export)
         {
-            NetPowerHistory = scenario == SyntheticScenario.Missing ? [] : CreatePowerHistory(retrievedAt, 0m)
+            NetPowerHistory = scenario == SyntheticScenario.Missing ? [] : CreatePowerHistory(retrievedAt, 0m),
+            EnergyTodayConfigured = true,
+            EnergyTodayUnavailable = scenario == SyntheticScenario.Missing,
+            EnergyToday = scenario == SyntheticScenario.Missing ? [] : CreateEnergyToday(retrievedAt)
         };
+    }
+
+    private static EnergyUsageHour[] CreateEnergyToday(DateTimeOffset retrievedAt)
+    {
+        var start = new DateTimeOffset(retrievedAt.UtcDateTime.Date, TimeSpan.Zero);
+        return Enumerable.Range(0, Math.Max(0, retrievedAt.Hour))
+            .Select(hour => new EnergyUsageHour(
+                start.AddHours(hour),
+                hour is >= 9 and <= 15 ? 0.1m : 0.35m,
+                hour is >= 11 and <= 14 ? 0.4m : 0m,
+                hour is >= 8 and <= 16 ? 0.9m - Math.Abs(12 - hour) * 0.15m : 0m))
+            .ToArray();
     }
 
     private static VehicleAreaData CreateVehicle(
@@ -169,7 +185,49 @@ public sealed class SyntheticEnergyDataSource(
         var batteryPercentage = scenario == SyntheticScenario.Charging ? 62m : 78m;
         return new VehicleAreaData(
             Available(EnergyRole.VehicleChargingPower, chargingPower, MeasurementUnit.Watt, retrievedAt, availability),
-            Available(EnergyRole.VehicleBatteryPercentage, batteryPercentage, MeasurementUnit.Percent, retrievedAt, availability));
+            Available(EnergyRole.VehicleBatteryPercentage, batteryPercentage, MeasurementUnit.Percent, retrievedAt, availability))
+        {
+            Range = Available(EnergyRole.VehicleRange, 280m, MeasurementUnit.Kilometer, retrievedAt, availability),
+            ClimateActive = Available(EnergyRole.VehicleClimateActive,
+                scenario == SyntheticScenario.Charging ? 1m : 0m, MeasurementUnit.State, retrievedAt, availability),
+            BatteryHistory = Enumerable.Range(0, 97).Select(index => new MeasurementSample(
+                retrievedAt.AddMinutes((index - 96) * 15),
+                index < 60 ? 80m - index / 5 : batteryPercentage)).ToArray()
+        };
+    }
+
+    private static WeatherAreaData CreateWeather(
+        DateTimeOffset retrievedAt, MeasurementAvailability availability, SyntheticScenario scenario)
+    {
+        if (scenario == SyntheticScenario.Missing)
+        {
+            return new WeatherAreaData(
+                Unavailable(EnergyRole.OutsideTemperature, MeasurementUnit.Celsius, retrievedAt),
+                Unavailable(EnergyRole.RainRate, MeasurementUnit.MillimetersPerHour, retrievedAt),
+                Unavailable(EnergyRole.OpenWindowsForCooling, MeasurementUnit.State, retrievedAt))
+            {
+                TemperatureHistoryUnavailable = true,
+                RainHistoryUnavailable = true
+            };
+        }
+
+        return new WeatherAreaData(
+            Available(EnergyRole.OutsideTemperature, 12.5m, MeasurementUnit.Celsius, retrievedAt, availability),
+            Available(EnergyRole.RainRate, 0m, MeasurementUnit.MillimetersPerHour, retrievedAt, availability),
+            Available(EnergyRole.OpenWindowsForCooling, 1m, MeasurementUnit.State, retrievedAt, availability))
+        {
+            TemperatureHistory = Enumerable.Range(0, 97).Select(index => new MeasurementSample(
+                retrievedAt.AddMinutes((index - 96) * 15),
+                12.5m + (decimal)Math.Sin(index * Math.PI / 48) * 3m)).ToArray(),
+            RainHistory = Enumerable.Range(0, 97).Select(index => new MeasurementSample(
+                retrievedAt.AddMinutes((index - 96) * 15), index is > 30 and < 45 ? 0.6m : 0m)).ToArray(),
+            CoolingAdviceInputs =
+            [
+                new AdviceInput("Indoor temperature", "22.4", "°C"),
+                new AdviceInput("Outside temperature", "12.5", "°C"),
+                new AdviceInput("Precipitation forecast", "off", null)
+            ]
+        };
     }
 
     private static Measurement Available(

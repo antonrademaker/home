@@ -1,5 +1,32 @@
-<article class="reading-card">
-    <h3>@Title</h3>
+<article class="reading-card" style="@CardStyle">
+    @if (Expandable)
+    {
+        <details class="card-details">
+            <summary>@CompactContent</summary>
+            <div class="card-detail-content">
+                @if (!string.IsNullOrWhiteSpace(DetailText))
+                {
+                    <p class="reading-detail">@DetailText</p>
+                }
+                @if (History is not null || HistoryUnavailable)
+                {
+                    <TrendChart Samples="@PowerTrend" Title="@DashboardText.Get("LastReadings", Locale)" Unit="W"
+                                Unavailable="HistoryUnavailable" Locale="@Locale" DisplayTimeZone="DisplayTimeZone" />
+                }
+                @ChildContent
+            </div>
+        </details>
+    }
+    else
+    {
+        @CompactContent
+        @ChildContent
+    }
+</article>
+
+@code {
+    private RenderFragment CompactContent => @<div class="reading-content">
+    <h3>@Title @if (Calculated) { <span class="calculated-badge">@DashboardText.Get("Calculated", Locale)</span> }</h3>
     @{
         var reading = EffectiveReading;
     }
@@ -38,9 +65,8 @@
             </p>
         }
     }
-</article>
+    </div>;
 
-@code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public Measurement? Measurement { get; set; }
     [Parameter] public ReadingDisplayValue? DisplayValue { get; set; }
@@ -50,6 +76,17 @@
     [Parameter] public string Locale { get; set; } = "nl-NL";
     [Parameter] public IReadOnlyList<PowerSample>? History { get; set; }
     [Parameter] public bool HistoryUnavailable { get; set; }
+    [Parameter] public bool Expandable { get; set; }
+    [Parameter] public bool Calculated { get; set; }
+    [Parameter] public string? DetailText { get; set; }
+    [Parameter] public string? CardStyle { get; set; }
+    [Parameter] public string? ActiveLabel { get; set; }
+    [Parameter] public string? InactiveLabel { get; set; }
+    [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private IReadOnlyList<MeasurementSample> PowerTrend => History?.TakeLast(15)
+        .Select(sample => new MeasurementSample(sample.TimestampUtc, sample.Watts)).ToArray() ?? [];
 
     private string SparklinePath()
     {
@@ -108,8 +145,16 @@
             MeasurementUnit.KilowattHour => ("N2", "UnitKilowattHour"),
             MeasurementUnit.Percent => ("N0", "UnitPercent"),
             MeasurementUnit.State => ("N2", "UnitState"),
+            MeasurementUnit.Kilometer => ("N0", "UnitKilometer"),
+            MeasurementUnit.Celsius => ("N1", "UnitCelsius"),
+            MeasurementUnit.MillimetersPerHour => ("N1", "UnitMillimetersPerHour"),
             _ => throw new ArgumentOutOfRangeException(nameof(reading), reading.Unit, "Unknown measurement unit.")
         };
+
+        if (reading.Unit == MeasurementUnit.State && ActiveLabel is not null && InactiveLabel is not null)
+        {
+            return (reading.Value == 1 ? ActiveLabel : InactiveLabel, string.Empty);
+        }
 
         var value = reading.Value.ToString(format, culture);
         if (reading.ShowSign && reading.Value > 0)

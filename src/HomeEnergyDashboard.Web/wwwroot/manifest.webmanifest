@@ -1,6 +1,6 @@
 {
   "name": "Home Energy Dashboard",
-  "short_name": "Energy",
+  "short_name": "Thuis",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

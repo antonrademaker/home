@@ -96,16 +96,16 @@ public sealed partial class HomeAssistantEnergyDataSource
                     OptionalNumber(period, "cloud_coverage")));
             }
 
-            var metadata = await entityClient.ReadWeatherMetadataAsync(id, cancellationToken);
-            if (metadata.TemperatureUnit is not ("°C" or "°F"))
+            var temperatureUnit = await entityClient.ReadWeatherMetadataAsync(id, cancellationToken);
+            if (temperatureUnit is not ("°C" or "°F"))
             {
                 throw new EnergyDataUnavailableException("unsupported-weather-temperature-unit");
             }
 
-            return new SolarWeatherData(hours.Select(hour => metadata.TemperatureUnit == "°F" &&
+            return new SolarWeatherData(hours.Select(hour => temperatureUnit == "°F" &&
                 hour.TemperatureCelsius is { } fahrenheit
                 ? hour with { TemperatureCelsius = (fahrenheit - 32m) * 5m / 9m }
-                : hour).ToArray(), metadata.Attribution);
+                : hour).ToArray());
         }, "SolarWeatherIssue", issues, cancellationToken);
 
         TimeZoneInfo timeZone;
@@ -242,7 +242,6 @@ public sealed partial class HomeAssistantEnergyDataSource
             RemainingTodayKilowattHours = remaining?.Value,
             TomorrowKilowattHours = tomorrow?.Value,
             Weather = weather?.Hours ?? [],
-            WeatherAttribution = weather?.Attribution,
             ActualEnergy = actual ?? [],
             Baselines = baselines ?? [],
             ForecastRetrievedAtUtc = forecasts is null ? null : now,
@@ -332,5 +331,5 @@ public sealed partial class HomeAssistantEnergyDataSource
     }
 
     private sealed record SolarSummaryValue(decimal Value);
-    private sealed record SolarWeatherData(IReadOnlyList<SolarWeatherHour> Hours, string? Attribution);
+    private sealed record SolarWeatherData(IReadOnlyList<SolarWeatherHour> Hours);
 }

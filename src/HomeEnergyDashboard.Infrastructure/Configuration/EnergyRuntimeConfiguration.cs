@@ -49,6 +49,7 @@ public sealed partial class EnergyRuntimeConfiguration(IConfiguration configurat
             EnergyArea.Solar => options.Polling.SolarSeconds,
             EnergyArea.Grid => options.Polling.GridSeconds,
             EnergyArea.Vehicle => options.Polling.VehicleSeconds,
+            EnergyArea.Weather => options.Polling.WeatherSeconds,
             _ => 0
         };
 
@@ -73,6 +74,22 @@ public sealed partial class EnergyRuntimeConfiguration(IConfiguration configurat
             }
         }
 
+        if (area == EnergyArea.Weather &&
+            (options.CoolingAdviceInputs.Count > 10 ||
+             options.CoolingAdviceInputs.Any(entityId => !EntityIdPattern().IsMatch(entityId))))
+        {
+            return "invalid-cooling-advice-inputs";
+        }
+
+        if (area == EnergyArea.Grid &&
+            (options.EnergyUsage.ImportEntities.Count > 10 || options.EnergyUsage.ExportEntities.Count > 10 ||
+             options.EnergyUsage.ImportEntities.Count == 0 && options.EnergyUsage.ExportEntities.Count > 0 ||
+             options.EnergyUsage.ImportEntities.Concat(options.EnergyUsage.ExportEntities)
+                 .Any(entityId => !EntityIdPattern().IsMatch(entityId))))
+        {
+            return "invalid-energy-usage-entities";
+        }
+
         if (area == EnergyArea.Prices &&
             string.Equals(options.Mode, "HomeAssistant", StringComparison.OrdinalIgnoreCase))
         {
@@ -94,6 +111,7 @@ public sealed partial class EnergyRuntimeConfiguration(IConfiguration configurat
             EnergyArea.Solar => options.Polling.SolarSeconds,
             EnergyArea.Grid => options.Polling.GridSeconds,
             EnergyArea.Vehicle => options.Polling.VehicleSeconds,
+            EnergyArea.Weather => options.Polling.WeatherSeconds,
             _ => throw new ArgumentOutOfRangeException(nameof(area))
         };
 
@@ -126,7 +144,15 @@ public sealed partial class EnergyRuntimeConfiguration(IConfiguration configurat
             EnergyRole.SolarProductionEnergy, EnergyRole.SolarForecastSnapshots, EnergyRole.WeatherForecast
         ],
         EnergyArea.Grid => [EnergyRole.GridImportPower, EnergyRole.GridExportPower],
-        EnergyArea.Vehicle => [EnergyRole.VehicleChargingPower, EnergyRole.VehicleBatteryPercentage],
+        EnergyArea.Vehicle =>
+        [
+            EnergyRole.VehicleChargingPower, EnergyRole.VehicleBatteryPercentage,
+            EnergyRole.VehicleRange, EnergyRole.VehicleClimateActive
+        ],
+        EnergyArea.Weather =>
+        [
+            EnergyRole.OutsideTemperature, EnergyRole.RainRate, EnergyRole.OpenWindowsForCooling
+        ],
         _ => []
     };
 

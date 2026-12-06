@@ -15,6 +15,8 @@ public sealed record HomeAssistantEntityState(
     JsonElement? PriceIntervalsAttribute)
 {
     public JsonElement? SolarSnapshotsAttribute { get; init; }
+    public string? HvacAction { get; init; }
+    public string? FriendlyName { get; init; }
 }
 
 public sealed class HomeAssistantEntityClient(
@@ -69,8 +71,7 @@ public sealed class HomeAssistantEntityClient(
         });
     }
 
-    public async Task<(string? TemperatureUnit, string? Attribution)> ReadWeatherMetadataAsync(
-        string entityId, CancellationToken cancellationToken)
+    public async Task<string?> ReadWeatherMetadataAsync(string entityId, CancellationToken cancellationToken)
     {
         var root = await ReadJsonAsync(
             HttpMethod.Get, $"api/states/{Uri.EscapeDataString(entityId)}", null, cancellationToken);
@@ -81,13 +82,18 @@ public sealed class HomeAssistantEntityClient(
 
         return (
             attributes.TryGetProperty("temperature_unit", out var unit) && unit.ValueKind == JsonValueKind.String
-                ? unit.GetString() : null,
-            attributes.TryGetProperty("attribution", out var attribution) && attribution.ValueKind == JsonValueKind.String
-                ? attribution.GetString() : null);
+                ? unit.GetString() : null);
     }
 
-    public async Task<JsonElement> ReadEnergyStatisticsAsync(
+    public Task<JsonElement> ReadEnergyStatisticsAsync(
         string entityId,
+        DateTimeOffset startUtc,
+        DateTimeOffset endUtc,
+        CancellationToken cancellationToken) =>
+        ReadEnergyStatisticsAsync([entityId], startUtc, endUtc, cancellationToken);
+
+    public async Task<JsonElement> ReadEnergyStatisticsAsync(
+        IReadOnlyList<string> entityIds,
         DateTimeOffset startUtc,
         DateTimeOffset endUtc,
         CancellationToken cancellationToken)
@@ -95,7 +101,7 @@ public sealed class HomeAssistantEntityClient(
         var result = await ExecuteWebSocketAsync(new JsonObject
         {
             ["type"] = "recorder/statistics_during_period",
-            ["statistic_ids"] = new JsonArray(entityId),
+            ["statistic_ids"] = new JsonArray(entityIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
             ["start_time"] = startUtc.ToString("O", CultureInfo.InvariantCulture),
             ["end_time"] = endUtc.ToString("O", CultureInfo.InvariantCulture),
             ["period"] = "hour",
@@ -105,30 +111,35 @@ public sealed class HomeAssistantEntityClient(
 
         // Same shape as the recorder.get_statistics action response; the websocket API uses epoch milliseconds.
         var statistics = new JsonObject();
-        if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty(entityId, out var periods))
+        foreach (var entityId in entityIds)
         {
-            if (periods.ValueKind != JsonValueKind.Array)
-            {
-                throw new EnergyDataUnavailableException("invalid-solar-statistics");
-            }
+                if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty(entityId, out var periods))
+                {
+                    continue;
+                }
 
-            var normalized = new JsonArray();
-            foreach (var period in periods.EnumerateArray())
-            {
-                if (period.ValueKind != JsonValueKind.Object)
+                if (periods.ValueKind != JsonValueKind.Array)
                 {
                     throw new EnergyDataUnavailableException("invalid-solar-statistics");
                 }
 
-                normalized.Add(new JsonObject
+                var normalized = new JsonArray();
+                foreach (var period in periods.EnumerateArray())
                 {
-                    ["start"] = NormalizeTimestamp(period, "start"),
-                    ["end"] = NormalizeTimestamp(period, "end"),
-                    ["change"] = period.TryGetProperty("change", out var change) ? JsonNode.Parse(change.GetRawText()) : null
-                });
-            }
+                    if (period.ValueKind != JsonValueKind.Object)
+                    {
+                        throw new EnergyDataUnavailableException("invalid-solar-statistics");
+                    }
 
-            statistics[entityId] = normalized;
+                    normalized.Add(new JsonObject
+                    {
+                        ["start"] = NormalizeTimestamp(period, "start"),
+                        ["end"] = NormalizeTimestamp(period, "end"),
+                        ["change"] = period.TryGetProperty("change", out var change) ? JsonNode.Parse(change.GetRawText()) : null
+                    });
+                }
+
+                statistics[entityId] = normalized;
         }
 
         return JsonSerializer.SerializeToElement(new JsonObject { ["statistics"] = statistics });
@@ -247,6 +258,8 @@ public sealed class HomeAssistantEntityClient(
         string? unit = null;
         JsonElement? priceIntervals = null;
         JsonElement? solarSnapshots = null;
+        string? hvacAction = null;
+        string? friendlyName = null;
         if (root.TryGetProperty("attributes", out var attributes) &&
             attributes.ValueKind == JsonValueKind.Object)
         {
@@ -264,6 +277,16 @@ public sealed class HomeAssistantEntityClient(
             {
                 solarSnapshots = snapshotsElement.Clone();
             }
+            if (attributes.TryGetProperty("hvac_action", out var actionElement) &&
+                actionElement.ValueKind == JsonValueKind.String)
+            {
+                hvacAction = actionElement.GetString();
+            }
+            if (attributes.TryGetProperty("friendly_name", out var nameElement) &&
+                nameElement.ValueKind == JsonValueKind.String)
+            {
+                friendlyName = nameElement.GetString();
+            }
         }
 
         DateTimeOffset? lastUpdated = null;
@@ -280,7 +303,9 @@ public sealed class HomeAssistantEntityClient(
 
         return new HomeAssistantEntityState(stateElement.GetString()!, unit, lastUpdated, priceIntervals)
         {
-            SolarSnapshotsAttribute = solarSnapshots
+            SolarSnapshotsAttribute = solarSnapshots,
+            HvacAction = hvacAction,
+            FriendlyName = friendlyName
         };
     }
 
