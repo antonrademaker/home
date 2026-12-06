@@ -63,6 +63,54 @@ public sealed class HomeAssistantSolarTests
         Assert.Equal(1500m, data.ProductionPower.Value);
     }
 
+    [Fact]
+    public async Task Separate_cloud_forecast_fills_missing_cloud_coverage_without_replacing_primary_weather()
+    {
+        var data = (SolarAreaData)await CreateSource(
+            new SolarHandler(includeCloudForecast: true), includeCloudForecast: true)
+            .ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        var weather = Assert.Single(data.Weather);
+        Assert.Equal(10m, weather.TemperatureCelsius);
+        Assert.Equal("cloudy", weather.Condition);
+        Assert.Equal(42m, weather.CloudCoveragePercent);
+        Assert.DoesNotContain("SolarWeatherIssue", data.Issues);
+        Assert.DoesNotContain("SolarCloudForecastIssue", data.Issues);
+
+        var existingCoverage = (SolarAreaData)await CreateSource(
+            new SolarHandler(includeCloudForecast: true, primaryCloudCoverage: true), includeCloudForecast: true)
+            .ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+        Assert.Equal(80m, Assert.Single(existingCoverage.Weather).CloudCoveragePercent);
+    }
+
+    [Fact]
+    public async Task Cloud_forecast_failure_keeps_primary_weather_and_reports_only_cloud_issue()
+    {
+        var data = (SolarAreaData)await CreateSource(
+            new SolarHandler(includeCloudForecast: true, failCloudWeather: true), includeCloudForecast: true)
+            .ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        var weather = Assert.Single(data.Weather);
+        Assert.Equal(10m, weather.TemperatureCelsius);
+        Assert.Null(weather.CloudCoveragePercent);
+        Assert.DoesNotContain("SolarWeatherIssue", data.Issues);
+        Assert.Contains("SolarCloudForecastIssue", data.Issues);
+    }
+
+    [Fact]
+    public async Task Invalid_cloud_coverage_does_not_replace_primary_weather()
+    {
+        var data = (SolarAreaData)await CreateSource(
+            new SolarHandler(includeCloudForecast: true, invalidCloudForecast: true), includeCloudForecast: true)
+            .ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
+
+        var weather = Assert.Single(data.Weather);
+        Assert.Equal(10m, weather.TemperatureCelsius);
+        Assert.Null(weather.CloudCoveragePercent);
+        Assert.DoesNotContain("SolarWeatherIssue", data.Issues);
+        Assert.Contains("SolarCloudForecastIssue", data.Issues);
+    }
+
     [Theory]
     [InlineData(true, false, "SolarForecastIssue")]
     [InlineData(false, true, "SolarBaselineIssue")]
@@ -141,11 +189,19 @@ public sealed class HomeAssistantSolarTests
     private static HomeAssistantEnergyDataSource CreateSource(SolarHandler handler) =>
         CreateSource(handler, out _);
 
-    private static HomeAssistantEnergyDataSource CreateSource(SolarHandler handler, out IConfigurationRoot configuration)
+    private static HomeAssistantEnergyDataSource CreateSource(
+        SolarHandler handler, out IConfigurationRoot configuration) =>
+        CreateSource(handler, out configuration, includeCloudForecast: false);
+
+    private static HomeAssistantEnergyDataSource CreateSource(
+        SolarHandler handler, bool includeCloudForecast) =>
+        CreateSource(handler, out _, includeCloudForecast);
+
+    private static HomeAssistantEnergyDataSource CreateSource(
+        SolarHandler handler, out IConfigurationRoot configuration, bool includeCloudForecast)
     {
-        configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?>
-            {
+        var settings = new Dictionary<string, string?>
+        {
                 ["Energy:Mode"] = "HomeAssistant",
                 ["Energy:HomeAssistant:BaseUrl"] = "https://ha.example/",
                 ["Energy:HomeAssistant:Token"] = "synthetic-test-token",
@@ -157,7 +213,13 @@ public sealed class HomeAssistantSolarTests
                 ["Energy:EntityMappings:SolarProductionEnergy"] = "sensor.synthetic_energy",
                 ["Energy:EntityMappings:SolarForecastSnapshots"] = "sensor.synthetic_archive",
                 ["Energy:EntityMappings:WeatherForecast"] = "weather.synthetic"
-            }).Build();
+        };
+        if (includeCloudForecast)
+        {
+            settings["Energy:EntityMappings:WeatherCloudForecast"] = "weather.synthetic_cloud";
+        }
+
+        configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var runtime = new EnergyRuntimeConfiguration(configuration);
         var clock = new FixedTimeProvider();
         return new HomeAssistantEnergyDataSource(
@@ -172,7 +234,8 @@ public sealed class HomeAssistantSolarTests
     private sealed class SolarHandler(
         bool failWeather = false, bool invalidForecast = false, bool lateBaseline = false,
         string? invalidPart = null, string webSocketToken = "synthetic-test-token",
-        bool failHistory = false) : HttpMessageHandler
+        bool failHistory = false, bool includeCloudForecast = false, bool failCloudWeather = false,
+        bool primaryCloudCoverage = false, bool invalidCloudForecast = false) : HttpMessageHandler
     {
         public int Calls { get; private set; }
         public int HistoryCalls { get; private set; }
@@ -182,8 +245,35 @@ public sealed class HomeAssistantSolarTests
             switch (command.GetProperty("type").GetString())
             {
                 case "weather/subscribe_forecast":
-                    Assert.Equal("weather.synthetic", command.GetProperty("entity_id").GetString());
                     Assert.Equal("hourly", command.GetProperty("forecast_type").GetString());
+                    if (command.GetProperty("entity_id").GetString() == "weather.synthetic_cloud")
+                    {
+                        if (failCloudWeather)
+                        {
+                            return [new { id = 1, type = "result", success = false, error = new { code = "unavailable" } }];
+                        }
+
+                        return
+                        [
+                            new { id = 1, type = "result", success = true, result = (object?)null },
+                            new
+                            {
+                                id = 1, type = "event",
+                                @event = new
+                                {
+                                    type = "hourly",
+                                    forecast = new[]
+                                    {
+                                        new { datetime = "2026-12-03T11:00:00+01:00",
+                                            cloud_coverage = invalidCloudForecast ? 101m : 42m },
+                                        new { datetime = "2026-12-03T11:00:00Z", cloud_coverage = 68m }
+                                    }
+                                }
+                            }
+                        ];
+                    }
+
+                    Assert.Equal("weather.synthetic", command.GetProperty("entity_id").GetString());
                     if (failWeather)
                     {
                         return [new { id = 1, type = "result", success = false, error = new { code = "unauthorized" } }];
@@ -203,7 +293,9 @@ public sealed class HomeAssistantSolarTests
                                     forecast = new[]
                                     {
                                         new { datetime = "2026-12-03T10:00:00Z", temperature = 50m,
-                                            condition = "cloudy", cloud_coverage = 80m, unrelated = "private-unrelated" }
+                                            condition = "cloudy",
+                                            cloud_coverage = includeCloudForecast && !primaryCloudCoverage ? (decimal?)null : 80m,
+                                            unrelated = "private-unrelated" }
                                     }
                                 }
                         }

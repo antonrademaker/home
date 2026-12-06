@@ -86,7 +86,7 @@ public sealed class EnergyRuntimeConfigurationTests
     {
         var root = CreateConfiguration(new Dictionary<string, string?>
         {
-            ["Energy:EntityMappings:SolarProductionPower"] = "not-an-entity"
+            ["Energy:EntityMappings:WeatherCloudForecast"] = "not-an-entity"
         });
         var runtime = new EnergyRuntimeConfiguration(root);
         var options = runtime.Read();

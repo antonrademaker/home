@@ -35,6 +35,7 @@
   <data name="SolarCaptured" xml:space="preserve"><value>Vastgelegd op</value></data>
   <data name="SolarForecastIssue" xml:space="preserve"><value>Een deel van de zonvoorspelling is niet beschikbaar.</value></data>
   <data name="SolarWeatherIssue" xml:space="preserve"><value>De weersverwachting is niet beschikbaar. Zongegevens blijven zichtbaar.</value></data>
+  <data name="SolarCloudForecastIssue" xml:space="preserve"><value>De uurlijkse bewolkingsverwachting is niet beschikbaar. De overige weersverwachting blijft zichtbaar.</value></data>
   <data name="SolarActualIssue" xml:space="preserve"><value>Werkelijke uurproductie is niet beschikbaar.</value></data>
   <data name="SolarBaselineIssue" xml:space="preserve"><value>Het archief met vaste voorspellingen is nog niet beschikbaar.</value></data>
   <data name="WeatherSunny" xml:space="preserve"><value>Zonnig</value></data>

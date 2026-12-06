@@ -35,6 +35,7 @@
   <data name="SolarCaptured" xml:space="preserve"><value>Captured at</value></data>
   <data name="SolarForecastIssue" xml:space="preserve"><value>Some solar forecast data is unavailable.</value></data>
   <data name="SolarWeatherIssue" xml:space="preserve"><value>Weather forecast unavailable. Solar data remains visible.</value></data>
+  <data name="SolarCloudForecastIssue" xml:space="preserve"><value>Hourly cloud forecast unavailable. Other weather forecast data remains visible.</value></data>
   <data name="SolarActualIssue" xml:space="preserve"><value>Actual hourly production is unavailable.</value></data>
   <data name="SolarBaselineIssue" xml:space="preserve"><value>The fixed forecast archive is not available yet.</value></data>
   <data name="WeatherSunny" xml:space="preserve"><value>Sunny</value></data>

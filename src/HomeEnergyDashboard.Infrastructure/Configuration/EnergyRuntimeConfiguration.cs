@@ -141,7 +141,8 @@ public sealed partial class EnergyRuntimeConfiguration(IConfiguration configurat
         [
             EnergyRole.SolarProductionPower, EnergyRole.SolarProductionForecast,
             EnergyRole.SolarForecastRemainingToday, EnergyRole.SolarForecastTomorrow,
-            EnergyRole.SolarProductionEnergy, EnergyRole.SolarForecastSnapshots, EnergyRole.WeatherForecast
+            EnergyRole.SolarProductionEnergy, EnergyRole.SolarForecastSnapshots, EnergyRole.WeatherForecast,
+            EnergyRole.WeatherCloudForecast
         ],
         EnergyArea.Grid => [EnergyRole.GridImportPower, EnergyRole.GridExportPower],
         EnergyArea.Vehicle =>

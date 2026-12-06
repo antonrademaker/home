@@ -18,7 +18,8 @@ public enum EnergyRole
     VehicleClimateActive,
     OutsideTemperature,
     RainRate,
-    OpenWindowsForCooling
+    OpenWindowsForCooling,
+    WeatherCloudForecast
 }
 
 public enum MeasurementUnit
