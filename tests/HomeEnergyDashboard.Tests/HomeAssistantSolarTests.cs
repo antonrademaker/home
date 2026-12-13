@@ -24,10 +24,10 @@ public sealed class HomeAssistantSolarTests
         Assert.Equal(1500m, data.ProductionPower.Value);
         Assert.False(data.PowerHistoryUnavailable);
         Assert.Equal(60, data.PowerHistory.Count);
-        Assert.Equal(new PowerSample(Now.AddMinutes(-59), 0m), data.PowerHistory[0]);
+        Assert.Equal(new PowerSample(Now.AddMinutes(-59), null), data.PowerHistory[0]);
         Assert.Equal(new PowerSample(Now.AddMinutes(-20), 1310m), data.PowerHistory[^21]);
         Assert.Equal(new PowerSample(Now.AddMinutes(-1), 1500m), data.PowerHistory[^2]);
-        Assert.Equal(new PowerSample(Now, 0m), data.PowerHistory[^1]);
+        Assert.Equal(new PowerSample(Now, null), data.PowerHistory[^1]);
         Assert.Equal(0.3m, data.Forecasts[0].Value);
         Assert.Equal(Now.AddMinutes(-30), data.Forecasts[0].PeriodStartUtc);
         Assert.Equal(1m, data.RemainingTodayKilowattHours);

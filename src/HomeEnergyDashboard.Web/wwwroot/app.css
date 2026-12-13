@@ -85,11 +85,82 @@ h3 {
     color: var(--muted);
 }
 
+.reading-outlook {
+    width: 100%;
+    margin-top: auto;
+    padding-top: .85rem;
+    border-spacing: 0;
+    color: var(--muted);
+    font-size: .78rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+}
+
+.reading-outlook th,
+.reading-outlook td {
+    padding: .45rem 0;
+    border-top: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+.reading-outlook .outlook-kind {
+    padding-right: .55rem;
+    text-align: left;
+    font-weight: 500;
+}
+
+.outlook-kind svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    vertical-align: middle;
+    color: var(--accent);
+}
+
+.outlook-kind span {
+    margin-left: .25rem;
+}
+
+.outlook-time {
+    text-align: left;
+    white-space: normal;
+}
+
+.reading-outlook .outlook-value {
+    padding-left: .55rem;
+    color: #e8f0ed;
+    text-align: right;
+    font-weight: 600;
+}
+
+.outlook-warnings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem .6rem;
+    margin: .25rem 0 0;
+    font-size: .75rem;
+}
+
+.outlook-warning {
+    color: #f4d6aa;
+}
+
 .overview-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     gap: .85rem;
     margin: 0 0 2.5rem;
+}
+
+.overview-grid > .reading-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.overview-grid .reading-content,
+.overview-grid .current-price-card > .card-details > summary {
+    display: flex;
+    flex-direction: column;
+    min-height: 130px;
 }
 
 .reading-card,
@@ -281,7 +352,6 @@ h3 {
 
 .current-price-card {
     --price-color: var(--muted);
-    border-color: transparent;
 }
 
 .card-details > summary {
@@ -346,6 +416,15 @@ h3 {
 
 .energy-legend strong {
     color: var(--text, #eef5f2);
+}
+
+.energy-coverage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem 1rem;
+    margin-top: .75rem;
+    color: var(--muted);
+    font-size: .8rem;
 }
 
 .energy-import { --energy-color: #ef8175; }
@@ -417,6 +496,12 @@ h3 {
 .energy-bar-import { fill: #ef8175; }
 .energy-bar-solar { fill: #1e90ff; }
 .energy-bar-export { fill: var(--energy-export-color); }
+.energy-bar-gap {
+    fill: rgb(240 191 121 / 8%);
+    stroke: var(--warning);
+    stroke-dasharray: 1.5 1.5;
+    stroke-width: .25;
+}
 
 .energy-selected-details {
     grid-column: 1 / -1;

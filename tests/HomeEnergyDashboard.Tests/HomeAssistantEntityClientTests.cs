@@ -401,10 +401,10 @@ public sealed class HomeAssistantEntityClientTests
         Assert.Equal(new PowerSample(now.AddMinutes(-59), 200m), first.NetPowerHistory[0]);
         Assert.Equal(new PowerSample(now.AddMinutes(-58), 200m), first.NetPowerHistory[1]);
         Assert.Equal(new PowerSample(now.AddMinutes(-20), 500m), first.NetPowerHistory[^21]);
-        Assert.Equal(0m, first.NetPowerHistory[^4].Watts);
+        Assert.Null(first.NetPowerHistory[^4].Watts);
         Assert.Equal(-250m, first.NetPowerHistory[^3].Watts);
         Assert.Equal(-150m, first.NetPowerHistory[^2].Watts);
-        Assert.Equal(new PowerSample(now, 0m), first.NetPowerHistory[^1]);
+        Assert.Equal(new PowerSample(now, null), first.NetPowerHistory[^1]);
         Assert.DoesNotContain("not returned", JsonSerializer.Serialize(first));
         Assert.DoesNotContain("synthetic-test-token", JsonSerializer.Serialize(first));
         Assert.Equal(1, historyCalls);
@@ -413,7 +413,7 @@ public sealed class HomeAssistantEntityClientTests
         var next = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
         Assert.Equal(60, next.NetPowerHistory.Count);
         Assert.Equal(new PowerSample(now.AddMinutes(-58), 200m), next.NetPowerHistory[0]);
-        Assert.Equal(new PowerSample(now.AddMinutes(1), 0m), next.NetPowerHistory[^1]);
+        Assert.Equal(new PowerSample(now.AddMinutes(1), null), next.NetPowerHistory[^1]);
         Assert.Equal(new PowerSample(now, 150m), next.NetPowerHistory[^2]);
         Assert.Equal(new PowerSample(now.AddMinutes(-1), -225m), next.NetPowerHistory[^3]);
         Assert.Equal(2, historyCalls);
@@ -488,9 +488,9 @@ public sealed class HomeAssistantEntityClientTests
         Assert.Equal(new PowerSample(now.AddMinutes(-59), 150m), grid.NetPowerHistory[0]);
         Assert.Equal(new PowerSample(now.AddMinutes(-4), 150m), grid.NetPowerHistory[^5]);
         Assert.Equal(new PowerSample(now.AddMinutes(-3), -250m), grid.NetPowerHistory[^4]);
-        Assert.Equal(new PowerSample(now.AddMinutes(-2), 0m), grid.NetPowerHistory[^3]);
+        Assert.Equal(new PowerSample(now.AddMinutes(-2), null), grid.NetPowerHistory[^3]);
         Assert.Equal(new PowerSample(now.AddMinutes(-1), 80m), grid.NetPowerHistory[^2]);
-        Assert.Equal(new PowerSample(now, 0m), grid.NetPowerHistory[^1]);
+        Assert.Equal(new PowerSample(now, null), grid.NetPowerHistory[^1]);
     }
 
     [Theory]
@@ -545,8 +545,14 @@ public sealed class HomeAssistantEntityClientTests
             solar.ProductionPower.Availability);
         Assert.Equal(hasHistory ? (decimal?)null : 100m, solar.ProductionPower.Value);
         Assert.False(solar.PowerHistoryUnavailable);
-        // Held 700 W, a fully unavailable minute, (30 s x 100 + 15 s x 400) / 45 s, and the partial minute up to now.
-        decimal Expected(int index) => !hasHistory ? 0m : index switch { 57 => 0m, 58 => 200m, 59 => 500m, _ => 700m };
+        // Empty history and the unavailable interval remain gaps, not measured zero power.
+        decimal? Expected(int index) => !hasHistory ? null : index switch
+        {
+            57 => null,
+            58 => 200m,
+            59 => 500m,
+            _ => 700m
+        };
         Assert.Equal(Enumerable.Range(0, 60).Select(index => new PowerSample(
             currentMinute.AddMinutes(index - 59), Expected(index))), solar.PowerHistory);
     }

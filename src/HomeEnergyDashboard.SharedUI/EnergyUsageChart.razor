@@ -6,6 +6,10 @@
     <div class="section-heading">
         <h2 id="energy-today-heading">@DashboardText.Get("EnergyToday", Locale)</h2>
     </div>
+    @if (Availability == AreaAvailability.Stale)
+    {
+        <p class="stale-notice" role="status">@StaleNotice()</p>
+    }
     @if (Data is not { } grid)
     {
         <p class="reading-detail">@DashboardText.Get(Availability == AreaAvailability.Loading ? "Loading" : "Unavailable", Locale)</p>
@@ -13,6 +17,7 @@
     else if (grid.EnergyTodayUnavailable)
     {
         <p class="reading-detail">@DashboardText.Get("PowerHistoryUnavailable", Locale)</p>
+        <p class="reading-detail">@DashboardText.Get("EnergyCoverageUnavailable", Locale)</p>
     }
     else if (grid.EnergyToday.Count == 0)
     {
@@ -31,6 +36,10 @@
             }
             <li class="energy-export"><span>@DashboardText.Get("EnergyExported", Locale)</span> <strong>@FormatTotal(hours.Sum(hour => hour.ExportedKilowattHours))</strong></li>
         </ul>
+        @if (HasPartialCurrentHour)
+        {
+            <p class="reading-detail">@DashboardText.Get("EnergyTotalsIncludePartialHour", Locale)</p>
+        }
         <div class="energy-plot">
             <div class="energy-y-axis" aria-hidden="true">
                 <span style="top: @Percent(Y(TopValue))">@FormatValue(TopValue) kWh</span>
@@ -43,6 +52,12 @@
                 <div class="energy-chart-plot" role="group" aria-labelledby="energy-today-heading">
                     <svg class="energy-chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                         <line x1="0" y1="@Format(Y(TopValue))" x2="100" y2="@Format(Y(TopValue))" class="chart-grid" vector-effect="non-scaling-stroke" />
+                        @foreach (var gap in MissingCompleteHours)
+                        {
+                            <rect class="energy-bar-gap" x="@Format(X(gap) + SlotWidth * 0.1m)"
+                                  y="@Format(ChartTop)" width="@Format(BarWidth)"
+                                  height="@Format(ChartBottom - ChartTop)" />
+                        }
                         @foreach (var hour in hours)
                         {
                             var x = X(hour.StartUtc) + SlotWidth * 0.1m;
@@ -126,6 +141,35 @@
             </div>
         </details>
     }
+    @if (Data is { EnergyTodayUnavailable: false } && NowUtc is { } now)
+    {
+        var completeCount = CompleteHours(now).Select(hour => hour.StartUtc).Distinct().Count();
+        var expectedCount = ExpectedCompleteHours(now);
+        var lastComplete = CompleteHours(now).MaxBy(hour => hour.StartUtc);
+        <div class="energy-coverage" role="status">
+            @if (expectedCount > 0)
+            {
+                <span>@string.Format(CultureInfo.GetCultureInfo(Locale),
+                    DashboardText.Get("EnergyCoverage", Locale), completeCount, expectedCount)</span>
+            }
+            else
+            {
+                <span>@DashboardText.Get("EnergyCoverageNoCompleteHours", Locale)</span>
+            }
+            <span>
+                @if (lastComplete is not null)
+                {
+                    @string.Format(CultureInfo.GetCultureInfo(Locale),
+                        DashboardText.Get("EnergyLastCompleteHour", Locale),
+                        FormatHour(lastComplete.StartUtc), FormatHour(lastComplete.StartUtc.AddHours(1)))
+                }
+                else
+                {
+                    @DashboardText.Get("EnergyNoCompleteHour", Locale)
+                }
+            </span>
+        </div>
+    }
 </section>
 
 @code {
@@ -134,6 +178,8 @@
 
     [Parameter] public GridAreaData? Data { get; set; }
     [Parameter] public AreaAvailability Availability { get; set; } = AreaAvailability.Loading;
+    [Parameter] public DateTimeOffset? RetrievedAtUtc { get; set; }
+    [Parameter] public DateTimeOffset? NowUtc { get; set; }
     [Parameter] public string Locale { get; set; } = "nl-NL";
     [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
     [Parameter] public PriceAreaData? Prices { get; set; }
@@ -146,11 +192,61 @@
     private DateOnly Day => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Hours[0].StartUtc, DisplayTimeZone).DateTime);
     private DateTimeOffset DayStart => SolarComparisonBuilder.LocalMidnight(Day, DisplayTimeZone);
     private DateTimeOffset DayEnd => SolarComparisonBuilder.LocalMidnight(Day.AddDays(1), DisplayTimeZone);
+    private DateTimeOffset? CoverageDayStart
+    {
+        get
+        {
+            if (NowUtc is not { } now)
+            {
+                return null;
+            }
+
+            var localDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, DisplayTimeZone).DateTime);
+            return SolarComparisonBuilder.LocalMidnight(localDay, DisplayTimeZone);
+        }
+    }
     private decimal HoursInDay => (decimal)(DayEnd - DayStart).TotalHours;
     private decimal SlotWidth => 100m / HoursInDay;
     private decimal BarWidth => SlotWidth * 0.8m;
     private decimal TopValue => Math.Max(0.1m, Hours.Max(hour => hour.ImportedKilowattHours + (hour.SolarUsedKilowattHours ?? 0m)));
     private decimal BottomValue => Hours.Max(hour => hour.ExportedKilowattHours);
+    private bool HasPartialCurrentHour => NowUtc is { } now &&
+        Hours.Any(hour => hour.StartUtc <= now && now < hour.StartUtc.AddHours(1));
+
+    private int ExpectedCompleteHours(DateTimeOffset now)
+    {
+        if (CoverageDayStart is not { } start)
+        {
+            return 0;
+        }
+
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, DisplayTimeZone).DateTime);
+        var end = SolarComparisonBuilder.LocalMidnight(day.AddDays(1), DisplayTimeZone);
+        var elapsed = Math.Clamp((now < end ? now : end).UtcTicks - start.UtcTicks, 0, (end - start).Ticks);
+        return (int)(elapsed / TimeSpan.TicksPerHour);
+    }
+
+    private IReadOnlyList<EnergyUsageHour> CompleteHours(DateTimeOffset now) =>
+        CoverageDayStart is { } start
+            ? Hours.Where(hour => hour.StartUtc >= start && hour.StartUtc.AddHours(1) <= now).ToArray()
+            : [];
+
+    private IReadOnlyList<DateTimeOffset> MissingCompleteHours
+    {
+        get
+        {
+            if (NowUtc is not { } now || CoverageDayStart is not { } start)
+            {
+                return [];
+            }
+
+            var completeStarts = CompleteHours(now).Select(hour => hour.StartUtc).ToHashSet();
+            return Enumerable.Range(0, ExpectedCompleteHours(now))
+                .Select(index => start.AddHours(index))
+                .Where(hour => !completeStarts.Contains(hour))
+                .ToArray();
+        }
+    }
 
     private decimal X(DateTimeOffset timestamp) =>
         (decimal)(timestamp - DayStart).TotalHours * SlotWidth;
@@ -168,6 +264,19 @@
         var local = TimeZoneInfo.ConvertTime(timestamp, DisplayTimeZone);
         var text = local.ToString("HH:mm", CultureInfo.GetCultureInfo(Locale));
         return DisplayTimeZone.IsAmbiguousTime(local.DateTime) ? $"{text} {local:zzz}" : text;
+    }
+
+    private string StaleNotice()
+    {
+        if (RetrievedAtUtc is not { } retrieved || NowUtc is not { } now || now <= retrieved)
+        {
+            return DashboardText.Get("Stale", Locale);
+        }
+
+        var updated = TimeZoneInfo.ConvertTime(retrieved, DisplayTimeZone)
+            .ToString("g", CultureInfo.GetCultureInfo(Locale));
+        return $"{DashboardText.Get("Stale", Locale)} · {string.Format(
+            CultureInfo.GetCultureInfo(Locale), DashboardText.Get("Updated", Locale), updated)}";
     }
 
     private (decimal Value, string Currency)? HourPrice(EnergyUsageHour hour)

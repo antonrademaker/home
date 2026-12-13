@@ -96,6 +96,12 @@
   <data name="FlowLoading" xml:space="preserve"><value>Loading power flow</value></data>
   <data name="EnergyToday" xml:space="preserve"><value>Energy today</value></data>
   <data name="EnergyTodayEmpty" xml:space="preserve"><value>No hourly data yet today</value></data>
+  <data name="EnergyCoverage" xml:space="preserve"><value>{0} of {1} completed hours have complete grid-meter data.</value></data>
+  <data name="EnergyCoverageNoCompleteHours" xml:space="preserve"><value>No complete grid-meter hours yet.</value></data>
+  <data name="EnergyCoverageUnavailable" xml:space="preserve"><value>Grid-meter coverage is unavailable.</value></data>
+  <data name="EnergyLastCompleteHour" xml:space="preserve"><value>Last complete hour: {0}-{1}</value></data>
+  <data name="EnergyNoCompleteHour" xml:space="preserve"><value>No complete hour yet</value></data>
+  <data name="EnergyTotalsIncludePartialHour" xml:space="preserve"><value>Today's totals include the current, incomplete hour.</value></data>
   <data name="EnergyFromGrid" xml:space="preserve"><value>From grid</value></data>
   <data name="EnergySolarUsed" xml:space="preserve"><value>Solar used directly</value></data>
   <data name="EnergyExported" xml:space="preserve"><value>Exported</value></data>
@@ -106,6 +112,11 @@
   <data name="SelectedPrice" xml:space="preserve"><value>Selected interval</value></data>
   <data name="Currency" xml:space="preserve"><value>mixed currency</value></data>
   <data name="CurrentPrice" xml:space="preserve"><value>Current price</value></data>
+  <data name="CheapestTwoHourWindow" xml:space="preserve"><value>Cheapest 2h</value></data>
+  <data name="CheapestKnownTwoHourWindow" xml:space="preserve"><value>Cheapest known 2h</value></data>
+  <data name="PriceHorizonIncomplete" xml:space="preserve"><value>24h prices incomplete</value></data>
+  <data name="SolarForecastPeak" xml:space="preserve"><value>Forecast peak</value></data>
+  <data name="SolarForecastIncomplete" xml:space="preserve"><value>Forecast incomplete</value></data>
   <data name="NextPrice" xml:space="preserve"><value>Next published price</value></data>
   <data name="PriceAt" xml:space="preserve"><value>Price at {0}</value></data>
   <data name="CheapestAt" xml:space="preserve"><value>Cheapest {0}-{1}</value></data>

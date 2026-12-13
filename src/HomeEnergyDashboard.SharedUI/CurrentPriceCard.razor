@@ -34,9 +34,23 @@
             <p class="reading-detail">@TimeZoneInfo.ConvertTime(current.StartUtc, DisplayTimeZone).ToString("HH:mm", CultureInfo.GetCultureInfo(Locale)) - @TimeZoneInfo.ConvertTime(current.EndUtc, DisplayTimeZone).ToString("HH:mm", CultureInfo.GetCultureInfo(Locale))</p>
             <p class="reading-detail">@DashboardText.Get($"Pricing{current.PricingBasis}", Locale)</p>
         }
+        @if (Outlook.CheapestPriceWindow is { } cheapest && cheapest.PricingBasis != CurrentInterval?.PricingBasis)
+        {
+            <p class="reading-detail">@DashboardText.Get($"Pricing{cheapest.PricingBasis}", Locale)</p>
+        }
         <a href="#price-panel-title">@DashboardText.Get("ElectricityPrices", Locale)</a>
     </div>
     </details>
+    @if (Availability != AreaAvailability.Unavailable && Outlook.CheapestPriceWindow is { } window)
+    {
+        <ReadingOutlook Label="@DashboardText.Get(Outlook.HasCompletePriceHorizon && Availability == AreaAvailability.Available
+                            ? "CheapestTwoHourWindow" : "CheapestKnownTwoHourWindow", Locale)"
+                        StartUtc="window.StartUtc" EndUtc="window.EndUtc"
+                        Value="@($"{PriceFormatting.FormatCurrencyAmount(window.AveragePricePerKilowattHour, window.Currency, Locale, 3)}/kWh")"
+                        IncompleteLabel="@(!Outlook.HasCompletePriceHorizon ? DashboardText.Get("PriceHorizonIncomplete", Locale) : null)"
+                        IsStale="@(window.IsStale || Availability == AreaAvailability.Stale)"
+                        DisplayTimeZone="DisplayTimeZone" Locale="@Locale" />
+    }
 </article>
 
 @code {
@@ -46,6 +60,8 @@
     [Parameter] public string Locale { get; set; } = "nl-NL";
     [Parameter] public decimal ExpensivePriceCutoff { get; set; } = PriceColorScale.DefaultExpensiveCutoff;
     [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
+
+    private EnergyOutlook Outlook => EnergyOutlookBuilder.Build(Data, null, NowUtc);
 
     private PriceInterval? CurrentInterval => Data?.Intervals
         .Where(PriceFormatting.IsAvailable)

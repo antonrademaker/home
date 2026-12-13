@@ -11,7 +11,7 @@
                 @if (History is not null || HistoryUnavailable)
                 {
                     <TrendChart Samples="@PowerTrend" Title="@DashboardText.Get("PowerHistory", Locale)" Unit="W"
-                                Unavailable="HistoryUnavailable" Locale="@Locale" DisplayTimeZone="DisplayTimeZone"
+                                Unavailable="@HistoryUnavailableForDisplay" Locale="@Locale" DisplayTimeZone="DisplayTimeZone"
                                 HistoryColor="HistoryColor" HistoryColorBoundaries="HistoryColorBoundaries" />
                 }
                 @ChildContent
@@ -23,6 +23,7 @@
         @CompactContent
         @ChildContent
     }
+    @FooterContent
 </article>
 
 @code {
@@ -47,7 +48,7 @@
         var isStale = AreaAvailability == AreaAvailability.Stale ||
                       reading.Availability == MeasurementAvailability.Stale;
         <p class="reading-value">@formattedValue <span class="reading-unit">@unit</span></p>
-        @if (HistoryUnavailable)
+        @if (HistoryUnavailableForDisplay)
         {
             <p class="reading-detail">@DashboardText.Get("PowerHistoryUnavailable", Locale)</p>
         }
@@ -90,9 +91,13 @@
     [Parameter] public string? InactiveLabel { get; set; }
     [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? FooterContent { get; set; }
 
     private IReadOnlyList<MeasurementSample> PowerTrend => History?
         .Select(sample => new MeasurementSample(sample.TimestampUtc, sample.Watts)).ToArray() ?? [];
+
+    private bool HistoryUnavailableForDisplay =>
+        HistoryUnavailable || History is { } history && history.Count(sample => sample.Watts is not null) < 2;
 
     private IReadOnlyList<HistoryStroke> SparklineStrokes()
     {

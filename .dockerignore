@@ -9,6 +9,7 @@ src/HomeEnergyDashboard.Core/**
 !src/HomeEnergyDashboard.Core/HomeEnergyDashboard.Core.csproj
 !src/HomeEnergyDashboard.Core/Charts/
 src/HomeEnergyDashboard.Core/Charts/**
+!src/HomeEnergyDashboard.Core/Charts/EnergyOutlook.cs
 !src/HomeEnergyDashboard.Core/Charts/PriceChartSelection.cs
 !src/HomeEnergyDashboard.Core/Charts/PricePeriod.cs
 !src/HomeEnergyDashboard.Core/Contracts/
@@ -59,6 +60,7 @@ src/HomeEnergyDashboard.SharedUI/**
 !src/HomeEnergyDashboard.SharedUI/PriceDisplay.cs
 !src/HomeEnergyDashboard.SharedUI/ReadingCard.razor
 !src/HomeEnergyDashboard.SharedUI/ReadingDisplayValue.cs
+!src/HomeEnergyDashboard.SharedUI/ReadingOutlook.razor
 !src/HomeEnergyDashboard.SharedUI/SolarForecastPanel.razor
 !src/HomeEnergyDashboard.SharedUI/TrendChart.razor
 !src/HomeEnergyDashboard.SharedUI/WeatherForecastAttribution.razor

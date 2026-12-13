@@ -96,6 +96,12 @@
   <data name="FlowLoading" xml:space="preserve"><value>Stroomrichting laden</value></data>
   <data name="EnergyToday" xml:space="preserve"><value>Energie vandaag</value></data>
   <data name="EnergyTodayEmpty" xml:space="preserve"><value>Nog geen uurgegevens vandaag</value></data>
+  <data name="EnergyCoverage" xml:space="preserve"><value>{0} van {1} voltooide uren hebben volledige netmetergegevens.</value></data>
+  <data name="EnergyCoverageNoCompleteHours" xml:space="preserve"><value>Nog geen volledig uur met netmetergegevens.</value></data>
+  <data name="EnergyCoverageUnavailable" xml:space="preserve"><value>Dekking van netmetergegevens is niet beschikbaar.</value></data>
+  <data name="EnergyLastCompleteHour" xml:space="preserve"><value>Laatste volledige uur: {0}-{1}</value></data>
+  <data name="EnergyNoCompleteHour" xml:space="preserve"><value>Nog geen volledig uur</value></data>
+  <data name="EnergyTotalsIncludePartialHour" xml:space="preserve"><value>De totalen van vandaag bevatten het huidige, onvolledige uur.</value></data>
   <data name="EnergyFromGrid" xml:space="preserve"><value>Van net</value></data>
   <data name="EnergySolarUsed" xml:space="preserve"><value>Zon direct gebruikt</value></data>
   <data name="EnergyExported" xml:space="preserve"><value>Teruggeleverd</value></data>
@@ -106,6 +112,11 @@
   <data name="SelectedPrice" xml:space="preserve"><value>Geselecteerd interval</value></data>
   <data name="Currency" xml:space="preserve"><value>gemengde valuta</value></data>
   <data name="CurrentPrice" xml:space="preserve"><value>Huidige prijs</value></data>
+  <data name="CheapestTwoHourWindow" xml:space="preserve"><value>Goedkoopste 2 uur</value></data>
+  <data name="CheapestKnownTwoHourWindow" xml:space="preserve"><value>Goedkoopste bekende 2 uur</value></data>
+  <data name="PriceHorizonIncomplete" xml:space="preserve"><value>Prijzen 24 uur onvolledig</value></data>
+  <data name="SolarForecastPeak" xml:space="preserve"><value>Verwachte piek</value></data>
+  <data name="SolarForecastIncomplete" xml:space="preserve"><value>Verwachting onvolledig</value></data>
   <data name="NextPrice" xml:space="preserve"><value>Eerstvolgende gepubliceerde prijs</value></data>
   <data name="PriceAt" xml:space="preserve"><value>Prijs om {0}</value></data>
   <data name="CheapestAt" xml:space="preserve"><value>Goedkoopste {0}-{1}</value></data>
