@@ -4,7 +4,7 @@ A read-only ASP.NET Core and Blazor dashboard foundation. The default developmen
 
 ## Requirements
 
-- .NET SDK 11.0.100 or a later .NET 11 feature-band SDK.
+- .NET SDK 11.0.101 or a later .NET 11 feature-band SDK.
 
 ## Run locally
 
@@ -122,6 +122,10 @@ normalized inventories, reviews the build-input boundary, inspects the image
 configuration/history/layers and bundled metadata, and runs Betterleaks with
 network access disabled. It rejects incomplete scans, unexpected diagnostics,
 unknown findings, and unreviewed build-boundary changes without printing matches.
+When updating the runtime base, verify the scanner workaround for
+`System.Formats.Tar.dll` against the new base. The workaround applies only to
+the exact trusted base layer and file path; the extracted assembly is still
+scanned separately.
 The scanner tests compare the production scanner's rule hashes with the reviewed
 baseline using both supported scanner configurations; they do not approve new
 findings.
