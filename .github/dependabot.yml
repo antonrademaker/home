@@ -1,4 +1,9 @@
 version: 2
+multi-ecosystem-groups:
+  dotnet-images:
+    schedule:
+      interval: "daily"
+
 updates:
   - package-ecosystem: "nuget"
     directories:
@@ -13,13 +18,18 @@ updates:
 
   - package-ecosystem: "dotnet-sdk"
     directory: "/"
-    schedule:
-      interval: "daily"
+    patterns:
+      - "*"
+    multi-ecosystem-group: "dotnet-images"
 
   - package-ecosystem: "docker"
-    directories:
-      - "/"
-      - "/infra/talos"
+    directory: "/"
+    patterns:
+      - "*"
+    multi-ecosystem-group: "dotnet-images"
+
+  - package-ecosystem: "docker"
+    directory: "/infra/talos"
     schedule:
       interval: "daily"
     groups:
