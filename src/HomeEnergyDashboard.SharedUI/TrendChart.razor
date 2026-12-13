@@ -11,7 +11,10 @@
             <text x="0" y="100" class="chart-y-label">@FormatValue(Minimum)</text>
             <line x1="65" y1="18" x2="390" y2="18" class="chart-grid" />
             <line x1="65" y1="98" x2="390" y2="98" class="chart-axis" />
-            <path class="trend-line" d="@ChartPath" />
+            @foreach (var stroke in ChartStrokes())
+            {
+                <path class="trend-line" d="@stroke.Path" style="@stroke.Style" />
+            }
             <text x="65" y="122" class="chart-time">@FormatTime(Samples[0].TimestampUtc)</text>
             <text x="390" y="122" text-anchor="end" class="chart-time">@FormatTime(Samples[^1].TimestampUtc)</text>
         </svg>
@@ -38,6 +41,8 @@
     [Parameter] public string Unit { get; set; } = string.Empty;
     [Parameter] public bool Unavailable { get; set; }
     [Parameter] public bool Stepped { get; set; }
+    [Parameter] public Func<DateTimeOffset, decimal, string>? HistoryColor { get; set; }
+    [Parameter] public IReadOnlyList<DateTimeOffset> HistoryColorBoundaries { get; set; } = [];
     [Parameter] public string Locale { get; set; } = "nl-NL";
     [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
 
@@ -47,34 +52,14 @@
     private string FormatTime(DateTimeOffset timestamp) =>
         TimeZoneInfo.ConvertTime(timestamp, DisplayTimeZone).ToString("dd-MM HH:mm", CultureInfo.GetCultureInfo(Locale));
 
-    private string ChartPath
+    private IReadOnlyList<HistoryStroke> ChartStrokes()
     {
-        get
-        {
-            var minimum = Minimum;
-            var maximum = Maximum;
-            var duration = (Samples[^1].TimestampUtc - Samples[0].TimestampUtc).TotalSeconds;
-            var commands = new List<string>();
-            var connected = false;
-            foreach (var sample in Samples)
-            {
-                if (sample.Value is not { } value)
-                {
-                    connected = false;
-                    continue;
-                }
-
-                var x = duration <= 0 ? 65m :
-                    65m + (decimal)((sample.TimestampUtc - Samples[0].TimestampUtc).TotalSeconds / duration) * 325m;
-                var y = maximum == minimum ? 58m : 98m - (value - minimum) / (maximum - minimum) * 80m;
-                var horizontal = x.ToString("0.##", CultureInfo.InvariantCulture);
-                var vertical = y.ToString("0.##", CultureInfo.InvariantCulture);
-                commands.Add(!connected ? $"M{horizontal},{vertical}" :
-                    Stepped ? $"H{horizontal} V{vertical}" : $"L{horizontal},{vertical}");
-                connected = true;
-            }
-
-            return string.Join(' ', commands);
-        }
+        var minimum = Minimum;
+        var maximum = Maximum;
+        var duration = (Samples[^1].TimestampUtc - Samples[0].TimestampUtc).Ticks;
+        return HistoryStroke.Build(Samples, index => duration <= 0 ? 65m :
+                65m + (Samples[index].TimestampUtc - Samples[0].TimestampUtc).Ticks * 325m / duration,
+            value => maximum == minimum ? 58m : 98m - (value - minimum) / (maximum - minimum) * 80m,
+            Stepped, HistoryColor, HistoryColorBoundaries);
     }
 }

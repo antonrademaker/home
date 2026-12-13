@@ -24,11 +24,87 @@ public sealed partial class HomeAssistantEnergyDataSource(
         {
             EnergyArea.Prices => await ReadPriceAreaAsync(options, cancellationToken),
             EnergyArea.Solar => await ReadSolarAreaAsync(options, cancellationToken),
-            EnergyArea.Grid => await ReadGridAreaAsync(options, cancellationToken),
+            EnergyArea.Grid => await ReadGridWithCompensationAsync(options, cancellationToken),
             EnergyArea.Vehicle => await ReadVehicleAreaAsync(options, cancellationToken),
             EnergyArea.Weather => await ReadWeatherAreaAsync(options, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(area))
         };
+    }
+
+    private async Task<GridAreaData> ReadGridWithCompensationAsync(
+        EnergyRuntimeOptions options,
+        CancellationToken cancellationToken)
+    {
+        var grid = await ReadGridAreaAsync(options, cancellationToken);
+        return grid with { ExportCompensation = await ReadExportCompensationAsync(options, cancellationToken) };
+    }
+
+    private async Task<IReadOnlyList<ExportCompensationInterval>> ReadExportCompensationAsync(
+        EnergyRuntimeOptions options,
+        CancellationToken cancellationToken)
+    {
+        if (!configuration.TryGetEntityId(options, EnergyRole.GridExportPriceIntervals, out var entityId))
+        {
+            return [];
+        }
+
+        if (configuration.TryGetEntityId(options, EnergyRole.ElectricityPriceIntervals, out var purchaseEntityId) &&
+            entityId == purchaseEntityId)
+        {
+            logger?.LogWarning("Grid export compensation must use a separate source from purchase prices.");
+            return [];
+        }
+
+        try
+        {
+            var state = await entityClient.ReadStateAsync(entityId, cancellationToken);
+            if (state.State is "unknown" or "unavailable")
+            {
+                return [];
+            }
+
+            if (state.UnitOfMeasurement != "€/kWh" ||
+                state.PriceIntervalsAttribute is not { ValueKind: JsonValueKind.Array } attribute)
+            {
+                throw new EnergyDataUnavailableException("invalid-grid-export-compensation-source");
+            }
+
+            var intervals = new List<ExportCompensationInterval>();
+            foreach (var element in attribute.EnumerateArray())
+            {
+                if (!TryParsePriceInterval(element, out var startUtc, out var endUtc, out var price))
+                {
+                    throw new EnergyDataUnavailableException("invalid-grid-export-compensation-interval");
+                }
+
+                intervals.Add(new ExportCompensationInterval(startUtc, endUtc, price));
+            }
+
+            intervals.Sort((left, right) => left.StartUtc.CompareTo(right.StartUtc));
+            for (var index = 1; index < intervals.Count; index++)
+            {
+                if (intervals[index - 1].EndUtc > intervals[index].StartUtc)
+                {
+                    throw new EnergyDataUnavailableException("overlapping-grid-export-compensation-intervals");
+                }
+            }
+
+            return intervals;
+        }
+        catch (EnergyDataUnavailableException)
+        {
+            logger?.LogWarning("Grid export compensation is unavailable.");
+        }
+        catch (HttpRequestException)
+        {
+            logger?.LogWarning("Grid export compensation request failed.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger?.LogWarning("Grid export compensation request timed out.");
+        }
+
+        return [];
     }
 
     private async Task<PriceAreaData> ReadPriceAreaAsync(
@@ -241,6 +317,7 @@ public sealed partial class HomeAssistantEnergyDataSource(
         if (role is EnergyRole.SolarProductionPower or
             EnergyRole.GridImportPower or
             EnergyRole.GridExportPower or
+            EnergyRole.GridNetPower or
             EnergyRole.VehicleChargingPower)
         {
             if (sourceUnit is "W" or "w")

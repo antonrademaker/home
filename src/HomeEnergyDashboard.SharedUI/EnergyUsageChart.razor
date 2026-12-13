@@ -22,6 +22,7 @@
     {
         var hours = grid.EnergyToday;
         var hasSolar = hours.Any(hour => hour.SolarKilowattHours is not null);
+        var selectedHour = hours.FirstOrDefault(hour => hour.StartUtc == _selectedHourStartUtc);
         <ul class="energy-legend">
             <li class="energy-import"><span>@DashboardText.Get("EnergyFromGrid", Locale)</span> <strong>@FormatTotal(hours.Sum(hour => hour.ImportedKilowattHours))</strong></li>
             @if (hasSolar)
@@ -39,22 +40,30 @@
                 }
             </div>
             <div class="energy-plot-area">
-                <svg class="energy-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="@DashboardText.Get("EnergyToday", Locale)">
-                    <line x1="0" y1="@Format(Y(TopValue))" x2="100" y2="@Format(Y(TopValue))" class="chart-grid" vector-effect="non-scaling-stroke" />
-                    @foreach (var hour in hours)
-                    {
-                        var x = X(hour.StartUtc) + SlotWidth * 0.1m;
-                        var solarUsed = hour.SolarUsedKilowattHours ?? 0m;
-                        var priceFill = HourPrice(hour) is { } price ? $"fill: {PriceColorScale.ColorForPrice(price.Value, PriceColorCutoff)}" : null;
-                        <g>
-                            <title>@BarTitle(hour)</title>
+                <div class="energy-chart-plot" role="group" aria-labelledby="energy-today-heading">
+                    <svg class="energy-chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                        <line x1="0" y1="@Format(Y(TopValue))" x2="100" y2="@Format(Y(TopValue))" class="chart-grid" vector-effect="non-scaling-stroke" />
+                        @foreach (var hour in hours)
+                        {
+                            var x = X(hour.StartUtc) + SlotWidth * 0.1m;
+                            var solarUsed = hour.SolarUsedKilowattHours ?? 0m;
+                            var priceFill = HourPrice(hour) is { } price ? $"fill: {PriceColorScale.ColorForPrice(price.Value, PriceColorCutoff)}" : null;
                             <rect class="energy-bar-import" style="@priceFill" x="@Format(x)" width="@Format(BarWidth)" y="@Format(Y(hour.ImportedKilowattHours))" height="@Format(Y(0) - Y(hour.ImportedKilowattHours))" />
                             <rect class="energy-bar-solar" x="@Format(x)" width="@Format(BarWidth)" y="@Format(Y(hour.ImportedKilowattHours + solarUsed))" height="@Format(Y(hour.ImportedKilowattHours) - Y(hour.ImportedKilowattHours + solarUsed))" />
-                            <rect class="energy-bar-export" style="@priceFill" x="@Format(x)" width="@Format(BarWidth)" y="@Format(Y(0))" height="@Format(Y(-hour.ExportedKilowattHours) - Y(0))" />
-                        </g>
+                            <rect class="energy-bar-export" x="@Format(x)" width="@Format(BarWidth)" y="@Format(Y(0))" height="@Format(Y(-hour.ExportedKilowattHours) - Y(0))" />
+                        }
+                        <line x1="0" y1="@Format(Y(0))" x2="100" y2="@Format(Y(0))" class="chart-axis" vector-effect="non-scaling-stroke" />
+                    </svg>
+                    @foreach (var hour in hours)
+                    {
+                        var description = BarTitle(hour);
+                        <button @key="hour.StartUtc" type="button" class="energy-hour-target"
+                                style="left: @Percent(X(hour.StartUtc)); width: @Percent(SlotWidth)"
+                                title="@description" aria-label="@description"
+                                aria-pressed="@(hour.StartUtc == _selectedHourStartUtc ? "true" : "false")"
+                                @onclick="() => _selectedHourStartUtc = hour.StartUtc"></button>
                     }
-                    <line x1="0" y1="@Format(Y(0))" x2="100" y2="@Format(Y(0))" class="chart-axis" vector-effect="non-scaling-stroke" />
-                </svg>
+                </div>
                 <div class="energy-x-axis" aria-hidden="true">
                     @foreach (var tick in new[] { 0, 6, 12, 18 })
                     {
@@ -65,6 +74,23 @@
                         }
                     }
                 </div>
+            </div>
+            <div class="energy-selected-details" role="status">
+                @if (selectedHour is not null)
+                {
+                    var price = HourPrice(selectedHour);
+                    var importColor = price is { } rate ? $"--energy-color: {PriceColorScale.ColorForPrice(rate.Value, PriceColorCutoff)}" : null;
+                    <p><strong>@DashboardText.Get("SelectedPrice", Locale)</strong> @FormatHour(selectedHour.StartUtc)</p>
+                    <ul class="energy-legend">
+                        <li class="energy-import" style="@importColor"><span>@DashboardText.Get("EnergyFromGrid", Locale)</span> <strong>@FormatEnergy(selectedHour.ImportedKilowattHours)</strong></li>
+                        @if (hasSolar)
+                        {
+                            <li class="energy-solar"><span>@DashboardText.Get("EnergySolarUsed", Locale)</span> <strong>@(selectedHour.SolarUsedKilowattHours is { } used ? FormatEnergy(used) : DashboardText.Get("Unavailable", Locale))</strong></li>
+                        }
+                        <li class="energy-export"><span>@DashboardText.Get("EnergyExported", Locale)</span> <strong>@FormatEnergy(selectedHour.ExportedKilowattHours)</strong></li>
+                    </ul>
+                    <p class="reading-detail">@DashboardText.Get("IntervalPrice", Locale): @FormatHourPrice(price)</p>
+                }
             </div>
         </div>
         <details class="trend-values">
@@ -113,6 +139,8 @@
     [Parameter] public PriceAreaData? Prices { get; set; }
     [Parameter] public decimal PriceColorCutoff { get; set; } = PriceColorScale.DefaultExpensiveCutoff;
 
+    private DateTimeOffset? _selectedHourStartUtc;
+
     private IReadOnlyList<EnergyUsageHour> Hours => Data?.EnergyToday ?? [];
 
     private DateOnly Day => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Hours[0].StartUtc, DisplayTimeZone).DateTime);
@@ -134,6 +162,7 @@
     private static string Percent(decimal value) => $"{Format(value)}%";
     private string FormatValue(decimal value) => value.ToString("0.##", CultureInfo.GetCultureInfo(Locale));
     private string FormatTotal(decimal value) => $"{value.ToString("0.0", CultureInfo.GetCultureInfo(Locale))} kWh";
+    private string FormatEnergy(decimal value) => $"{FormatValue(value)} kWh";
     private string FormatHour(DateTimeOffset timestamp)
     {
         var local = TimeZoneInfo.ConvertTime(timestamp, DisplayTimeZone);
@@ -179,21 +208,22 @@
         var parts = new List<string>
         {
             FormatHour(hour.StartUtc),
-            $"{DashboardText.Get("EnergyFromGrid", Locale)}: {FormatValue(hour.ImportedKilowattHours)} kWh"
+            $"{DashboardText.Get("EnergyFromGrid", Locale)}: {FormatEnergy(hour.ImportedKilowattHours)}"
         };
         if (hour.SolarUsedKilowattHours is { } used)
         {
-            parts.Add($"{DashboardText.Get("EnergySolarUsed", Locale)}: {FormatValue(used)} kWh");
+            parts.Add($"{DashboardText.Get("EnergySolarUsed", Locale)}: {FormatEnergy(used)}");
         }
         else if (Hours.Any(item => item.SolarUsedKilowattHours is not null))
         {
             parts.Add($"{DashboardText.Get("EnergySolarUsed", Locale)}: {DashboardText.Get("Unavailable", Locale)}");
         }
 
-        parts.Add($"{DashboardText.Get("EnergyExported", Locale)}: {FormatValue(hour.ExportedKilowattHours)} kWh");
-        if (HourPrice(hour) is { } price)
+        parts.Add($"{DashboardText.Get("EnergyExported", Locale)}: {FormatEnergy(hour.ExportedKilowattHours)}");
+        var price = HourPrice(hour);
+        if (price is not null)
         {
-            parts.Add($"{PriceFormatting.FormatCurrencyAmount(price.Value, price.Currency, Locale, 3)}/kWh");
+            parts.Add(FormatHourPrice(price));
         }
         else
         {
@@ -202,4 +232,8 @@
 
         return string.Join(" · ", parts);
     }
+
+    private string FormatHourPrice((decimal Value, string Currency)? price) =>
+        price is { } rate ? $"{PriceFormatting.FormatCurrencyAmount(rate.Value, rate.Currency, Locale, 3)}/kWh"
+            : DashboardText.Get("Unavailable", Locale);
 }

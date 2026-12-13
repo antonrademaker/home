@@ -30,12 +30,20 @@ public sealed record GridAreaData(
     Measurement ImportPower,
     Measurement ExportPower) : EnergyAreaData(EnergyArea.Grid)
 {
+    // Signed net power from one sensor (positive = import, negative = export); null when not mapped.
+    public Measurement? NetPower { get; init; }
     public IReadOnlyList<PowerSample> NetPowerHistory { get; init; } = [];
+    public IReadOnlyList<ExportCompensationInterval> ExportCompensation { get; init; } = [];
     public bool PowerHistoryUnavailable { get; init; }
     public bool EnergyTodayConfigured { get; init; }
     public bool EnergyTodayUnavailable { get; init; }
     public IReadOnlyList<EnergyUsageHour> EnergyToday { get; init; } = [];
 }
+
+public sealed record ExportCompensationInterval(
+    DateTimeOffset StartUtc,
+    DateTimeOffset EndUtc,
+    decimal EurosPerKilowattHour);
 
 public sealed record EnergyUsageHour(
     DateTimeOffset StartUtc,

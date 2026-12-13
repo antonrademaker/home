@@ -21,6 +21,10 @@ public sealed class SyntheticEnergyDataSourceTests
         Assert.Equal(MeasurementUnit.Watt, solar.ProductionPower.Unit);
         Assert.Equal(0m, grid.ImportPower.Value);
         Assert.Equal(MeasurementAvailability.Available, grid.ImportPower.Availability);
+        Assert.Equal(60, solar.PowerHistory.Count);
+        Assert.Equal(new PowerSample(Now, 1850m), solar.PowerHistory[^1]);
+        Assert.Equal(Enumerable.Range(0, 60).Select(index => new PowerSample(Now.AddMinutes(index - 59), 0m)),
+            grid.NetPowerHistory);
     }
 
     [Fact]
@@ -39,12 +43,16 @@ public sealed class SyntheticEnergyDataSourceTests
     {
         var source = CreateSource("Missing");
 
+        var solar = (SolarAreaData)await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
         var grid = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
         var prices = (PriceAreaData)await source.ReadAreaAsync(EnergyArea.Prices, CancellationToken.None);
 
         Assert.Null(grid.ImportPower.Value);
         Assert.Equal(MeasurementAvailability.Unavailable, grid.ImportPower.Availability);
         Assert.Equal(0m, grid.ExportPower.Value);
+        Assert.Equal(MeasurementAvailability.Unavailable, solar.ProductionPower.Availability);
+        Assert.Equal(60, solar.PowerHistory.Count);
+        Assert.All(solar.PowerHistory, sample => Assert.Equal(0m, sample.Watts));
         Assert.Contains(prices.Intervals, interval =>
             interval.Availability == MeasurementAvailability.Unavailable &&
             interval.ValuePerKilowattHour is null);
@@ -60,6 +68,26 @@ public sealed class SyntheticEnergyDataSourceTests
         Assert.Equal(MeasurementAvailability.Stale, solar.ProductionPower.Availability);
         Assert.Equal(Now.AddMinutes(-30), solar.ProductionPower.RetrievedAtUtc);
         Assert.Equal(Now.AddMinutes(-30), solar.ProductionPower.SourceTimestampUtc);
+        Assert.Equal(new PowerSample(Now.AddMinutes(-30), 1850m), solar.PowerHistory[^31]);
+        Assert.Equal(new PowerSample(Now.AddMinutes(-29), 0m), solar.PowerHistory[^30]);
+        Assert.Equal(new PowerSample(Now, 0m), solar.PowerHistory[^1]);
+    }
+
+    [Fact]
+    public async Task Exporting_scenario_supplies_grid_power_and_distinct_applicable_tariffs()
+    {
+        var source = CreateSource("Exporting");
+
+        var grid = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
+
+        Assert.True(grid.ExportPower.Value > grid.ImportPower.Value);
+        Assert.Contains(grid.NetPowerHistory, sample => sample.Watts > 0);
+        Assert.Contains(grid.NetPowerHistory, sample => sample.Watts < 0);
+        Assert.Contains(grid.ExportCompensation, interval => interval.EurosPerKilowattHour > 0);
+        Assert.Contains(grid.ExportCompensation, interval => interval.EurosPerKilowattHour == 0);
+        Assert.Equal(-0.02m,
+            Assert.Single(grid.ExportCompensation.Where(interval => interval.StartUtc <= Now && Now < interval.EndUtc))
+                .EurosPerKilowattHour);
     }
 
     [Fact]

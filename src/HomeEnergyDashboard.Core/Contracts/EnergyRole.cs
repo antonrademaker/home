@@ -19,7 +19,9 @@ public enum EnergyRole
     OutsideTemperature,
     RainRate,
     OpenWindowsForCooling,
-    WeatherCloudForecast
+    WeatherCloudForecast,
+    GridExportPriceIntervals,
+    GridNetPower
 }
 
 public enum MeasurementUnit
