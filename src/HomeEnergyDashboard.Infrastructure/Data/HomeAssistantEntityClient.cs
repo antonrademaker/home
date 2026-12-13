@@ -23,7 +23,8 @@ public sealed class HomeAssistantEntityClient(
     HttpClient httpClient,
     EnergyRuntimeConfiguration configuration,
     TimeProvider timeProvider,
-    IHomeAssistantWebSocketConnector? webSocketConnector = null)
+    IHomeAssistantWebSocketConnector? webSocketConnector = null,
+    EnergyTelemetry? telemetry = null)
 {
     private static readonly ClientWebSocketConnector DefaultConnector = new();
 
@@ -32,7 +33,8 @@ public sealed class HomeAssistantEntityClient(
         CancellationToken cancellationToken)
     {
         var root = await ReadJsonAsync(
-            HttpMethod.Get, $"api/states/{Uri.EscapeDataString(entityId)}", null, cancellationToken);
+            HomeAssistantOperation.States, HttpMethod.Get, $"api/states/{Uri.EscapeDataString(entityId)}", null,
+            cancellationToken, entityId: entityId);
         return ParseEntityState(root);
     }
 
@@ -47,7 +49,7 @@ public sealed class HomeAssistantEntityClient(
             $"?filter_entity_id={Uri.EscapeDataString(string.Join(',', entityIds))}" +
             $"&end_time={Uri.EscapeDataString(endUtc.ToString("O", CultureInfo.InvariantCulture))}" +
             "&significant_changes_only=0" + (includeInitialState ? "" : "&skip_initial_state");
-        return ReadJsonAsync(HttpMethod.Get, path, null, cancellationToken, JsonValueKind.Array);
+        return ReadJsonAsync(HomeAssistantOperation.History, HttpMethod.Get, path, null, cancellationToken, JsonValueKind.Array);
     }
 
     public Task<JsonElement> ReadSolarForecastAsync(string entryId, CancellationToken cancellationToken) =>
@@ -55,7 +57,7 @@ public sealed class HomeAssistantEntityClient(
 
     public async Task<JsonElement> ReadHourlyWeatherAsync(string entityId, CancellationToken cancellationToken)
     {
-        var forecastEvent = await ExecuteWebSocketAsync(new JsonObject
+        var forecastEvent = await ExecuteWebSocketAsync(HomeAssistantOperation.ForecastSubscribe, new JsonObject
         {
             ["type"] = "weather/subscribe_forecast",
             ["entity_id"] = entityId,
@@ -74,7 +76,8 @@ public sealed class HomeAssistantEntityClient(
     public async Task<string?> ReadWeatherMetadataAsync(string entityId, CancellationToken cancellationToken)
     {
         var root = await ReadJsonAsync(
-            HttpMethod.Get, $"api/states/{Uri.EscapeDataString(entityId)}", null, cancellationToken);
+            HomeAssistantOperation.States, HttpMethod.Get, $"api/states/{Uri.EscapeDataString(entityId)}", null,
+            cancellationToken, entityId: entityId);
         if (!root.TryGetProperty("attributes", out var attributes) || attributes.ValueKind != JsonValueKind.Object)
         {
             throw new EnergyDataUnavailableException("invalid-weather-metadata");
@@ -98,7 +101,7 @@ public sealed class HomeAssistantEntityClient(
         DateTimeOffset endUtc,
         CancellationToken cancellationToken)
     {
-        var result = await ExecuteWebSocketAsync(new JsonObject
+        var result = await ExecuteWebSocketAsync(HomeAssistantOperation.Statistics, new JsonObject
         {
             ["type"] = "recorder/statistics_during_period",
             ["statistic_ids"] = new JsonArray(entityIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
@@ -158,7 +161,7 @@ public sealed class HomeAssistantEntityClient(
     }
 
     private Task<JsonElement> ExecuteWebSocketAsync(
-        JsonObject command, bool waitForEvent, CancellationToken cancellationToken)
+        HomeAssistantOperation operation, JsonObject command, bool waitForEvent, CancellationToken cancellationToken)
     {
         var options = configuration.Read();
         if (configuration.ValidateStartup(options) is not null)
@@ -170,15 +173,18 @@ public sealed class HomeAssistantEntityClient(
             webSocketConnector ?? DefaultConnector,
             new Uri(options.HomeAssistant.BaseUrl!, UriKind.Absolute),
             options.HomeAssistant.Token!,
+            operation,
             command,
             waitForEvent,
-            cancellationToken);
+            cancellationToken,
+            telemetry);
     }
 
     private async Task<JsonElement> ReadActionAsync(string action, object data, CancellationToken cancellationToken)
     {
         var root = await ReadJsonAsync(
-            HttpMethod.Post, $"api/services/{action}?return_response", data, cancellationToken);
+            HomeAssistantOperation.ForecastAction, HttpMethod.Post, $"api/services/{action}?return_response", data,
+            cancellationToken);
         if (!root.TryGetProperty("service_response", out var response) ||
             response.ValueKind != JsonValueKind.Object)
         {
@@ -188,9 +194,9 @@ public sealed class HomeAssistantEntityClient(
         return response;
     }
 
-    private async Task<JsonElement> ReadJsonAsync(
-        HttpMethod method, string path, object? body, CancellationToken cancellationToken,
-        JsonValueKind rootKind = JsonValueKind.Object)
+    private Task<JsonElement> ReadJsonAsync(
+        HomeAssistantOperation operation, HttpMethod method, string path, object? body, CancellationToken cancellationToken,
+        JsonValueKind rootKind = JsonValueKind.Object, string? entityId = null)
     {
         var options = configuration.Read();
         var configurationError = configuration.ValidateStartup(options);
@@ -201,50 +207,56 @@ public sealed class HomeAssistantEntityClient(
 
         var baseUri = new Uri(options.HomeAssistant.BaseUrl!, UriKind.Absolute);
         var requestUri = new Uri(baseUri, path);
+        return telemetry is null
+            ? SendAsync()
+            : telemetry.ReadUpstreamAsync(operation, requestUri, entityId, SendAsync, cancellationToken);
 
-        for (var attempt = 0; attempt < 3; attempt++)
+        async Task<JsonElement> SendAsync()
         {
-            using var request = new HttpRequestMessage(method, requestUri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.HomeAssistant.Token);
-            if (body is not null)
+            for (var attempt = 0; attempt < 3; attempt++)
             {
-                request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
-            }
+                using var request = new HttpRequestMessage(method, requestUri);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.HomeAssistant.Token);
+                if (body is not null)
+                {
+                    request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+                }
 
-            using var response = await httpClient.SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
+                using var response = await httpClient.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken);
 
-            if (IsRetryable(response.StatusCode) && attempt < 2)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(150 * (attempt + 1)), timeProvider, cancellationToken);
-                continue;
-            }
+                if (IsRetryable(response.StatusCode) && attempt < 2)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(150 * (attempt + 1)), timeProvider, cancellationToken);
+                    continue;
+                }
 
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new EnergyDataUnavailableException($"home-assistant-http-{(int)response.StatusCode}");
-            }
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new EnergyDataUnavailableException($"home-assistant-http-{(int)response.StatusCode}");
+                }
 
-            try
-            {
-                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-                if (document.RootElement.ValueKind != rootKind)
+                try
+                {
+                    await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                    using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+                    if (document.RootElement.ValueKind != rootKind)
+                    {
+                        throw new EnergyDataUnavailableException("invalid-home-assistant-payload");
+                    }
+
+                    return document.RootElement.Clone();
+                }
+                catch (JsonException)
                 {
                     throw new EnergyDataUnavailableException("invalid-home-assistant-payload");
                 }
+            }
 
-                return document.RootElement.Clone();
-            }
-            catch (JsonException)
-            {
-                throw new EnergyDataUnavailableException("invalid-home-assistant-payload");
-            }
+            throw new EnergyDataUnavailableException("home-assistant-retries-exhausted");
         }
-
-        throw new EnergyDataUnavailableException("home-assistant-retries-exhausted");
     }
 
     private static HomeAssistantEntityState ParseEntityState(JsonElement root)

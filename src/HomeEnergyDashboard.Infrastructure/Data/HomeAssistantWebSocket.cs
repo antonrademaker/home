@@ -35,25 +35,36 @@ internal static class HomeAssistantWebSocket
     private const int MaxMessageBytes = 4 * 1024 * 1024;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
-    public static async Task<JsonElement> ExecuteAsync(
+    public static Task<JsonElement> ExecuteAsync(
         IHomeAssistantWebSocketConnector connector,
         Uri baseUri,
         string token,
+        HomeAssistantOperation operation,
         JsonObject command,
         bool waitForEvent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        EnergyTelemetry? telemetry)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(Timeout);
-        var ct = timeout.Token;
         var builder = new UriBuilder(new Uri(baseUri, "api/websocket"))
         {
             Scheme = baseUri.Scheme == Uri.UriSchemeHttps ? "wss" : "ws"
         };
+        var uri = builder.Uri;
+        return telemetry is null
+            ? ExecuteCommandAsync(connector, uri, token, command, waitForEvent, cancellationToken)
+            : telemetry.ReadUpstreamAsync(operation, uri, null,
+                () => ExecuteCommandAsync(connector, uri, token, command, waitForEvent, cancellationToken), cancellationToken);
+    }
 
+    private static async Task<JsonElement> ExecuteCommandAsync(IHomeAssistantWebSocketConnector connector, Uri uri,
+        string token, JsonObject command, bool waitForEvent, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(Timeout);
+        var ct = timeout.Token;
         try
         {
-            using var socket = await connector.ConnectAsync(builder.Uri, ct);
+            using var socket = await connector.ConnectAsync(uri, ct);
             await ExpectTypeAsync(socket, "auth_required", ct);
             await SendAsync(socket, new JsonObject { ["type"] = "auth", ["access_token"] = token }, ct);
             var auth = await ReceiveAsync(socket, ct);
