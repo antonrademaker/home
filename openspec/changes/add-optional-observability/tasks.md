@@ -33,7 +33,7 @@ Roadmap IDs: OBS-01 covers groups 1–3, OBS-02 group 4, OBS-03 group 5, OBS-04 
 
 - [x] 3.1 Add a README section on optional telemetry. Cover the `OTEL_*` variables, the default (off), what is and is not exported, and an example private ConfigMap entry with a placeholder endpoint. Verify that the README states the opt-in rule and the exclusions in the `application-telemetry` spec.
 - [x] 3.2 Add the telemetry variables as commented placeholders in `infra/dashboard/application.example.yaml`. Verify that the example contains no real values.
-- [ ] 3.3 Run the local OCI build and privacy gate. Verify that:
+- [x] 3.3 Build the OCI candidate and run the privacy gate, locally or with the non-publishing candidate workflow. Verify that:
   - the gate passes;
   - the new packages appear correctly in the SBOM review;
   - a container started without `OTEL_*` variables passes the existing lifecycle checks unchanged.
@@ -44,7 +44,7 @@ Roadmap IDs: OBS-01 covers groups 1–3, OBS-02 group 4, OBS-03 group 5, OBS-04 
 - [x] 4.2 Create `src/HomeEnergyDashboard.AppHost`, either with `aspire init` or as a C# project AppHost, and add it to `HomeEnergyDashboard.slnx`. Verify that the AppHost project builds in Release.
 - [x] 4.3 Wire the Web project as a resource with synthetic mode and external HTTP endpoints. Add optional secret parameters for real-data mode, sourced from user secrets only. Verify that `aspire start --non-interactive` and `aspire wait dashboard` work, and that `aspire otel logs`, `aspire otel traces` and the metrics view show poll signals.
 - [x] 4.4 Verify that the AppHost is excluded from the image. Check that `.dockerignore` has no AppHost entry, that the Dockerfile has no AppHost `COPY`, and that the privacy-gate build context review passes.
-- [ ] 4.5 Add an AppHost build step to CI that runs no containers. Document the local workflow in the README: prerequisites, `aspire start`, opting into real data through user secrets, and that local telemetry is disposable. Verify that CI passes on the PR.
+- [x] 4.5 Add an AppHost build step to CI that runs no containers. Document the local workflow in the README: prerequisites, `aspire start`, opting into real data through user secrets, and that local telemetry is disposable. Verify that CI passes on the PR.
 
 ## 5. Cluster storage and capacity (OBS-03)
 

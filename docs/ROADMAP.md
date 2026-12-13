@@ -73,17 +73,21 @@ Acceptance: release is reproducible and recoverable, with documented maintenance
 
 Optional and staged; design and tasks in [`add-optional-observability`](../openspec/changes/add-optional-observability/).
 
-- [ ] **OBS-01 — Emit optional application telemetry.** Export OpenTelemetry logs, traces, and metrics only when `OTEL_EXPORTER_OTLP_ENDPOINT` is supplied at runtime; otherwise behave as today. Instrument polling and Home Assistant reads with low-cardinality labels. Allow sanitized dashboard and Home Assistant URLs (including approved entity paths) only in internal log bodies; exclude credentials, URL user-info, queries and fragments, payloads, and readings from all exported signals. Keep the dashboard unaffected by telemetry failures and test the export boundary with synthetic sentinels.
-- [ ] **OBS-02 — Provide a local Aspire environment.** A development-only AppHost runs the dashboard in synthetic mode with the Aspire dashboard; real data only through local user secrets. Keep it out of the image build context.
+- [x] **OBS-01 — Emit optional application telemetry.** Export OpenTelemetry logs, traces, and metrics only when `OTEL_EXPORTER_OTLP_ENDPOINT` is supplied at runtime; otherwise behave as today. Instrument polling and Home Assistant reads with low-cardinality labels. Allow sanitized dashboard and Home Assistant URLs (including approved entity paths) only in internal log bodies; exclude credentials, URL user-info, queries and fragments, payloads, and readings from all exported signals. Keep the dashboard unaffected by telemetry failures and test the export boundary with synthetic sentinels.
+- [x] **OBS-02 — Provide a local Aspire environment.** A development-only AppHost runs the dashboard in synthetic mode with the Aspire dashboard; real data only through local user secrets. Keep it out of the image build context.
 - [ ] **OBS-03 — Prepare cluster storage and capacity.** Measure headroom, provide persistent storage on a dedicated volume, and document a disk and memory budget before installing telemetry backends.
 - [ ] **OBS-04 — Install collector, logs, and query UI.** OpenTelemetry Collector with bounded queues and attribute deletion, Loki with explicit retention, and authenticated private Grafana. Public manifests contain placeholders only.
 - [ ] **OBS-05 — Add traces, metrics, and dashboards.** Tempo and Prometheus with explicit retention and size limits, a provisioned dashboard, and verified failure and recovery behaviour. Telemetry history is disposable.
 
 Application OTLP export and failure isolation have been verified with synthetic
 data, including inspection of logs, traces, and metrics sent to a loopback
-receiver. The synthetic Aspire flow has also been verified locally. OBS-01
-still requires the candidate image privacy and lifecycle checks; OBS-02 still
-requires a passing AppHost build on the PR. Cluster milestones remain open.
+receiver. The synthetic Aspire flow was verified locally and the AppHost
+build passed in [CI](https://github.com/antonrademaker/home/actions/runs/49168432261).
+The [candidate rehearsal](https://github.com/antonrademaker/home/actions/runs/49168754422)
+passed the image privacy gate without publication. The accepted SPDX SBOM
+includes the OpenTelemetry components and excludes the development AppHost.
+The accepted image passed cold start and restart with all five synthetic
+sources healthy and OTLP disabled. Cluster milestones remain open.
 
 ## Open implementation choices
 
