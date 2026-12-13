@@ -134,9 +134,12 @@ public sealed class DashboardTelemetryTests
         const string resource = "resource-sentinel";
         const string requestQuery = "wire-query-sentinel";
         const string dashboardHost = "dashboard-sentinel.example";
+        const string dashboardBody = $"Dashboard request http://{dashboardHost}/api/dashboard";
         const string serviceName = "synthetic-otel-test";
         var ct = TestContext.Current.CancellationToken;
         var exports = new ConcurrentDictionary<string, ConcurrentQueue<string>>();
+        var requestLogReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestTraceReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var logs = new ConcurrentQueue<LogSnapshot>();
         var spans = new List<Activity>();
         await using var receiver = BuildReceiver();
@@ -144,7 +147,16 @@ public sealed class DashboardTelemetryTests
         {
             using var body = new MemoryStream();
             await request.Body.CopyToAsync(body, ct);
-            exports.GetOrAdd(signal, _ => new()).Enqueue(Encoding.Latin1.GetString(body.ToArray()));
+            var wire = Encoding.Latin1.GetString(body.ToArray());
+            exports.GetOrAdd(signal, _ => new()).Enqueue(wire);
+            if (signal == "logs" && wire.Contains(dashboardBody, StringComparison.Ordinal))
+            {
+                requestLogReceived.TrySetResult();
+            }
+            if (signal == "traces" && wire.Contains("/api/dashboard", StringComparison.Ordinal))
+            {
+                requestTraceReceived.TrySetResult();
+            }
             return Results.Ok();
         });
         await receiver.StartAsync(ct);
@@ -204,6 +216,8 @@ public sealed class DashboardTelemetryTests
             using var response = await dashboard.SendAsync(request, ct);
             response.EnsureSuccessStatusCode();
             Assert.True(factory.Services.GetRequiredService<MeterProvider>().ForceFlush(5000));
+            await Task.WhenAll(requestLogReceived.Task, requestTraceReceived.Task)
+                .WaitAsync(TimeSpan.FromSeconds(15), ct);
         }
 
         var bodies = logs.Select(log => log.Body!).Where(body => body.StartsWith("Home Assistant ", StringComparison.Ordinal)).ToArray();
@@ -211,7 +225,6 @@ public sealed class DashboardTelemetryTests
         Assert.Equal(3, bodies.Count(body => body == $"Home Assistant request wss://{host}/api/websocket"));
         Assert.Contains($"Home Assistant request https://{host}/api/services/forecast_solar/get_forecast", bodies);
         Assert.Equal(7, bodies.Length);
-        var dashboardBody = $"Dashboard request http://{dashboardHost}/api/dashboard";
         Assert.Single(logs, log => log.Body == dashboardBody);
         Assert.All(logs, log =>
         {
