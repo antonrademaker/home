@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System.Globalization;
 using System.Net;
 
 namespace HomeEnergyDashboard.Tests;
@@ -1383,7 +1384,8 @@ public sealed class DashboardComponentTests
         var warningIndex = html.IndexOf("class=\"stale-notice\"", sectionStart, StringComparison.Ordinal);
         var totalsIndex = html.IndexOf("From grid", sectionStart, StringComparison.Ordinal);
         Assert.True(warningIndex >= sectionStart && warningIndex < totalsIndex);
-        Assert.Contains("Updated 12/3/2026 9:30 AM", html);
+        // ICU and Windows differ in the space before AM/PM, so format with the same culture data.
+        Assert.Contains($"Updated {now.AddMinutes(-30).ToString("g", CultureInfo.GetCultureInfo("en-US"))}", html);
     }
 
     [Theory]
