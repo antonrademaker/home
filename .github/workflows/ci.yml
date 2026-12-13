@@ -50,6 +50,8 @@ jobs:
           node-version: 22
       - name: Test application
         run: dotnet test tests/HomeEnergyDashboard.Tests/HomeEnergyDashboard.Tests.csproj --configuration Release
+      - name: Build development AppHost
+        run: dotnet build src/HomeEnergyDashboard.AppHost/HomeEnergyDashboard.AppHost.csproj --configuration Release -p:NuGetAuditMode=all -warnaserror:NU1901,NU1902,NU1903,NU1904
       - name: Test browser support
         run: node --test tests/offline-service-worker.test.cjs tests/reconnect-modal.test.cjs tests/chart-scroll.test.cjs
       - name: Build OCI candidate

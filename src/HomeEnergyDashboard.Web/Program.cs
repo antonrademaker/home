@@ -2,9 +2,11 @@ using System.Text.Json.Serialization;
 using HomeEnergyDashboard.Core.Contracts;
 using HomeEnergyDashboard.Infrastructure.Configuration;
 using HomeEnergyDashboard.Infrastructure.Data;
+using HomeEnergyDashboard.Web;
 using HomeEnergyDashboard.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
+var invalidTelemetrySetting = builder.AddDashboardTelemetry();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<EnergyRuntimeConfiguration>();
@@ -30,6 +32,15 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 var app = builder.Build();
+
+if (invalidTelemetrySetting is not null)
+{
+    app.Logger.LogWarning("Telemetry disabled because {TelemetrySetting} is invalid.", invalidTelemetrySetting);
+}
+else if (app.Services.GetService<OpenTelemetry.Trace.TracerProvider>() is not null)
+{
+    app.Use(DashboardTelemetry.LogRequestAsync);
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -60,3 +71,5 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+public partial class Program;

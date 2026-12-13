@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "src/HomeEnergyDashboard.AppHost/HomeEnergyDashboard.AppHost.csproj"
+  }
+}

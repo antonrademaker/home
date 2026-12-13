@@ -45,6 +45,8 @@ public sealed class DashboardCache
         Weather = GetArea<WeatherAreaData>(EnergyArea.Weather)
     };
 
+    internal DateTimeOffset? GetLastSuccess(EnergyArea area) => _entries[area].RetrievedAtUtc;
+
     private AreaSnapshot<T> GetArea<T>(EnergyArea area) where T : EnergyAreaData
     {
         var entry = _entries[area];
