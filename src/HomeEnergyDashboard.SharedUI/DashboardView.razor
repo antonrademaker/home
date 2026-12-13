@@ -24,6 +24,19 @@
                      CardStyle="--reading-color: var(--generation)"
                      DisplayTimeZone="DisplayTimeZone"
                      Locale="@Locale">
+            <FooterContent>
+                @if (Snapshot.Solar.Availability != AreaAvailability.Unavailable && SolarPeak is { } peak)
+                {
+                    <ReadingOutlook Solar="true"
+                                    Label="@DashboardText.Get("SolarForecastPeak", Locale)"
+                                    StartUtc="peak.PeriodStartUtc" EndUtc="peak.PeriodEndUtc"
+                                    Value="@($"{peak.Value.ToString("0.##", CultureInfo.GetCultureInfo(Locale))} kWh")"
+                                    IncompleteLabel="@(Snapshot.Solar.Data?.Issues.Contains("SolarForecastIssue", StringComparer.Ordinal) == true
+                                        ? DashboardText.Get("SolarForecastIncomplete", Locale) : null)"
+                                    IsStale="@(Snapshot.Solar.Availability == AreaAvailability.Stale)"
+                                    DisplayTimeZone="DisplayTimeZone" Locale="@Locale" />
+                }
+            </FooterContent>
         </ReadingCard>
         <ReadingCard Title="@GridTitle"
                      DisplayValue="NetGridPower"
@@ -44,16 +57,13 @@
                           ExpensivePriceCutoff="PriceColorCutoff"
                           DisplayTimeZone="DisplayTimeZone"
                           Locale="@Locale" />
-        <PowerFlowIndicator GridData="Snapshot.Grid.Data"
-                            GridAvailability="Snapshot.Grid.Availability"
-                            SolarProduction="Snapshot.Solar.Data?.ProductionPower"
-                            SolarAvailability="Snapshot.Solar.Availability"
-                            Locale="@Locale" />
         </div>
     </section>
 
     <EnergyUsageChart Data="Snapshot.Grid.Data"
                       Availability="Snapshot.Grid.Availability"
+                      RetrievedAtUtc="Snapshot.Grid.RetrievedAtUtc"
+                      NowUtc="NowUtc"
                       Prices="Snapshot.Prices.Data"
                       PriceColorCutoff="PriceColorCutoff"
                       DisplayTimeZone="DisplayTimeZone"
@@ -191,6 +201,8 @@
     [Parameter] public bool DisplaySettingsInvalid { get; set; }
     [Parameter] public IReadOnlyDictionary<EnergyArea, string> SourceNames { get; set; } = new Dictionary<EnergyArea, string>();
     [Parameter] public string? ImageVersion { get; set; }
+
+    private Forecast? SolarPeak => EnergyOutlookBuilder.Build(null, Snapshot.Solar.Data?.Forecasts, NowUtc).SolarPeak;
 
     private string FormatAdviceInput(AdviceInput input) => input.State switch
     {

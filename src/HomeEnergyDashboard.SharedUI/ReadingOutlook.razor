@@ -1,0 +1,58 @@
+<table class="reading-outlook" aria-label="@Label" title="@Label">
+    <tbody>
+        <tr>
+            <th scope="row" class="outlook-kind" aria-label="@Label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                    @if (Solar)
+                    {
+                        <circle cx="12" cy="12" r="4" />
+                        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+                    }
+                    else
+                    {
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v5l3 2" />
+                    }
+                </svg>
+                @if (!Solar)
+                {
+                    <span aria-hidden="true">2h</span>
+                }
+            </th>
+            <td class="outlook-time">@FormatTime(StartUtc)–@FormatTime(EndUtc)</td>
+            <td class="outlook-value">@Value</td>
+        </tr>
+    </tbody>
+</table>
+@if (IncompleteLabel is not null || IsStale)
+{
+    <p class="outlook-warnings">
+        @if (IncompleteLabel is not null)
+        {
+            <span class="outlook-warning">@IncompleteLabel</span>
+        }
+        @if (IsStale)
+        {
+            <span class="outlook-warning">@DashboardText.Get("Stale", Locale)</span>
+        }
+    </p>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Value { get; set; } = string.Empty;
+    [Parameter] public DateTimeOffset StartUtc { get; set; }
+    [Parameter] public DateTimeOffset EndUtc { get; set; }
+    [Parameter] public bool Solar { get; set; }
+    [Parameter] public string? IncompleteLabel { get; set; }
+    [Parameter] public bool IsStale { get; set; }
+    [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
+    [Parameter] public string Locale { get; set; } = "nl-NL";
+
+    private string FormatTime(DateTimeOffset utc)
+    {
+        var local = TimeZoneInfo.ConvertTime(utc, DisplayTimeZone);
+        var time = local.ToString("HH:mm", CultureInfo.GetCultureInfo(Locale));
+        return DisplayTimeZone.IsAmbiguousTime(local.DateTime) ? $"{time} {local:zzz}" : time;
+    }
+}

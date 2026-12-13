@@ -211,6 +211,6 @@ internal static class PowerHistoryBuckets
         }
 
         return Enumerable.Range(0, Count).Select(index => new PowerSample(firstMinute.AddMinutes(index),
-            known[index] == 0 ? 0m : Math.Round(sums[index] / known[index], 2))).ToArray();
+            known[index] == 0 ? null : Math.Round(sums[index] / known[index], 2))).ToArray();
     }
 }
