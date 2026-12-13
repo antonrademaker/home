@@ -94,14 +94,12 @@
   <data name="FlowNoGridFlow" xml:space="preserve"><value>Geen uitwisseling met het net</value></data>
   <data name="FlowUnavailable" xml:space="preserve"><value>Stroomrichting niet beschikbaar</value></data>
   <data name="FlowLoading" xml:space="preserve"><value>Stroomrichting laden</value></data>
-  <data name="FlowEstimatedHomeUse" xml:space="preserve"><value>Geschat woningverbruik</value></data>
-  <data name="LastReadings" xml:space="preserve"><value>Laatste 15 metingen</value></data>
   <data name="EnergyToday" xml:space="preserve"><value>Energie vandaag</value></data>
   <data name="EnergyTodayEmpty" xml:space="preserve"><value>Nog geen uurgegevens vandaag</value></data>
   <data name="EnergyFromGrid" xml:space="preserve"><value>Van net</value></data>
   <data name="EnergySolarUsed" xml:space="preserve"><value>Zon direct gebruikt</value></data>
   <data name="EnergyExported" xml:space="preserve"><value>Teruggeleverd</value></data>
-  <data name="FlowDetail" xml:space="preserve"><value>Geschat als zonneproductie plus netafname min teruglevering.</value></data>
+  <data name="FlowDetail" xml:space="preserve"><value>Deze vermogensmetingen kunnen van verschillende momenten zijn. Teruglevering kan ook uit andere bronnen komen, zoals een accu. Deze metingen geven het woningverbruik niet weer.</value></data>
   <data name="FlowStale" xml:space="preserve"><value>De stroommeting kan verouderd zijn</value></data>
   <data name="ElectricityPrices" xml:space="preserve"><value>Elektriciteitsprijzen</value></data>
   <data name="PriceAxisTitle" xml:space="preserve"><value>Prijs ({0}/kWh)</value></data>
@@ -112,7 +110,7 @@
   <data name="PriceAt" xml:space="preserve"><value>Prijs om {0}</value></data>
   <data name="CheapestAt" xml:space="preserve"><value>Goedkoopste {0}-{1}</value></data>
   <data name="CheapestKnownAt" xml:space="preserve"><value>Goedkoopste bekend {0}-{1}</value></data>
-  <data name="PowerHistory" xml:space="preserve"><value>Laatste {0} metingen</value></data>
+  <data name="PowerHistory" xml:space="preserve"><value>Laatste uur</value></data>
   <data name="PowerHistoryUnavailable" xml:space="preserve"><value>Meetgeschiedenis niet beschikbaar</value></data>
   <data name="CurrentDay" xml:space="preserve"><value>Vandaag</value></data>
   <data name="Rolling24Hours" xml:space="preserve"><value>Komende 24 uur</value></data>

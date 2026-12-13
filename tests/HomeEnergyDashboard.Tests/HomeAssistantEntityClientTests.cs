@@ -237,6 +237,86 @@ public sealed class HomeAssistantEntityClientTests
         Assert.Equal("invalid-price-interval", error.DiagnosticCode);
     }
 
+    [Theory]
+    [InlineData("Valid")]
+    [InlineData("Unconfigured")]
+    [InlineData("PurchaseMapping")]
+    [InlineData("Unavailable")]
+    [InlineData("BadUnit")]
+    [InlineData("Overlapping")]
+    [InlineData("Failed")]
+    public async Task Home_assistant_export_compensation_is_optional_and_independent_of_purchase_prices(string scenario)
+    {
+        const string token = "synthetic-test-token";
+        const string exportEntity = "sensor.synthetic_export_prices";
+        const string purchaseEntity = "sensor.synthetic_purchase_prices";
+        var exportRequests = 0;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/states/sensor.synthetic_import")
+            {
+                return JsonResponse("""{"state":"142","attributes":{"unit_of_measurement":"W"}}""");
+            }
+
+            Assert.Equal($"/api/states/{exportEntity}", request.RequestUri.AbsolutePath);
+            exportRequests++;
+            if (scenario == "Failed")
+            {
+                return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+            }
+
+            var state = scenario == "Unavailable" ? "unavailable" : "0.12";
+            var unit = scenario == "BadUnit" ? "W" : "€/kWh";
+            var middleStart = scenario == "Overlapping" ? "13:25" : "13:30";
+            return JsonResponse($$"""
+                {
+                  "state": "{{state}}",
+                  "attributes": {
+                    "unit_of_measurement": "{{unit}}",
+                    "prices": [
+                      {"from":"2026-12-03T13:45:00+01:00","till":"2026-12-03T14:00:00+01:00","price":-0.02},
+                      {"from":"2026-12-03T13:15:00+01:00","till":"2026-12-03T13:30:00+01:00","price":0.12},
+                      {"from":"2026-12-03T{{middleStart}}:00+01:00","till":"2026-12-03T13:45:00+01:00","price":0}
+                    ]
+                  }
+                }
+                """);
+        });
+        var settings = new Dictionary<string, string?>
+        {
+            ["Energy:Mode"] = "HomeAssistant",
+            ["Energy:HomeAssistant:BaseUrl"] = "https://ha.example/",
+            ["Energy:HomeAssistant:Token"] = token,
+            ["Energy:ProviderCoverageConfirmed"] = "true",
+            ["Energy:EntityMappings:GridImportPower"] = "sensor.synthetic_import",
+            ["Energy:EntityMappings:ElectricityPriceIntervals"] = purchaseEntity
+        };
+        if (scenario != "Unconfigured")
+        {
+            settings["Energy:EntityMappings:GridExportPriceIntervals"] =
+                scenario == "PurchaseMapping" ? purchaseEntity : exportEntity;
+        }
+
+        var now = new DateTimeOffset(2026, 12, 3, 12, 20, 0, TimeSpan.Zero);
+        var source = new HomeAssistantEnergyDataSource(
+            CreateEntityClient(handler, token), CreateRuntime(settings), new FixedTimeProvider(now));
+        var grid = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
+
+        Assert.Equal(142m, grid.ImportPower.Value);
+        Assert.Equal(scenario is "Unconfigured" or "PurchaseMapping" ? 0 : 1, exportRequests);
+        if (scenario == "Valid")
+        {
+            Assert.Collection(grid.ExportCompensation,
+                interval => Assert.Equal(new(now.AddMinutes(-5), now.AddMinutes(10), 0.12m), interval),
+                interval => Assert.Equal(new(now.AddMinutes(10), now.AddMinutes(25), 0m), interval),
+                interval => Assert.Equal(new(now.AddMinutes(25), now.AddMinutes(40), -0.02m), interval));
+        }
+        else
+        {
+            Assert.Empty(grid.ExportCompensation);
+        }
+    }
+
     private static HomeAssistantEntityClient CreateEntityClient(CallbackHandler handler, string token) =>
         new(
             new HttpClient(handler),
@@ -275,39 +355,34 @@ public sealed class HomeAssistantEntityClientTests
                 last_updated = at.ToString("O"),
                 attributes = new { unit_of_measurement = unit, unrelated = "not returned" }
             };
+            var firstMinute = now.AddMinutes(historyCalls == 1 ? -59 : -58);
+            Assert.Equal(firstMinute.AddTicks(-10), start);
+            Assert.DoesNotContain("skip_initial_state", request.RequestUri.Query);
+            var imports = new List<object>
+            {
+                State("sensor.synthetic_import", start, historyCalls == 1 ? "0" : "200", "W")
+            };
             if (historyCalls == 1)
             {
-                Assert.Equal(now.AddHours(-1), start);
-                Assert.DoesNotContain("skip_initial_state", request.RequestUri.Query);
-                return JsonResponse(JsonSerializer.Serialize(new[]
-                {
-                    new[] { State("sensor.synthetic_import", start, "0", "W") }
-                        .Concat(Enumerable.Range(0, 20).Select(index => State("sensor.synthetic_import", now.AddMinutes(index - 20),
-                            index == 17 ? "unavailable" : index >= 18 ? "0" : "0.5", "kW"))).ToArray(),
-                    new[]
-                    {
-                        State("sensor.synthetic_export", start, "0", "W"),
-                        State("sensor.synthetic_export", now.AddMinutes(-2), "0.25", "kW"),
-                        State("sensor.synthetic_export", now.AddMinutes(-1), "0.15", "kW")
-                    }
-                }));
+                imports.Add(State("sensor.synthetic_import", firstMinute, "200", "W"));
+            }
+            imports.AddRange(Enumerable.Range(0, 20).Select(index => State("sensor.synthetic_import", now.AddMinutes(index - 20),
+                index == 17 ? "unavailable" : index >= 18 ? "0" : "0.5", "kW")));
+
+            var exports = new List<object>
+            {
+                State("sensor.synthetic_export", start, "0", "W"),
+                State("sensor.synthetic_export", now.AddMinutes(-2), "0.25", "kW"),
+                State("sensor.synthetic_export", now.AddMinutes(-1), "0.15", "kW")
+            };
+            if (historyCalls == 2)
+            {
+                exports.Add(State("sensor.synthetic_export", now.AddSeconds(-30), "300", "W"));
+                exports.Add(State("sensor.synthetic_export", now.AddSeconds(30), "0", "W"));
+                imports.Add(State("sensor.synthetic_import", now.AddSeconds(30), "600", "W"));
             }
 
-            Assert.Equal(now.AddMinutes(-16), start);
-            Assert.Contains("skip_initial_state", request.RequestUri.Query);
-            return JsonResponse(JsonSerializer.Serialize(new[]
-            {
-                new[]
-                {
-                    State("sensor.synthetic_import", now.AddSeconds(-30), "0", "W"),
-                    State("sensor.synthetic_import", now.AddSeconds(30), "600", "W")
-                },
-                new[]
-                {
-                    State("sensor.synthetic_export", now.AddSeconds(-30), "300", "W"),
-                    State("sensor.synthetic_export", now.AddSeconds(30), "0", "W")
-                }
-            }));
+            return JsonResponse(JsonSerializer.Serialize(new[] { imports, exports }));
         });
         var runtime = CreateRuntime(new Dictionary<string, string?>
         {
@@ -322,42 +397,134 @@ public sealed class HomeAssistantEntityClientTests
 
         var first = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
         Assert.False(first.PowerHistoryUnavailable);
-        Assert.Equal(15, first.NetPowerHistory.Count);
-        Assert.Equal(now.AddMinutes(-15), first.NetPowerHistory[0].TimestampUtc);
-        Assert.Null(first.NetPowerHistory[^3].Watts);
-        Assert.Equal(-250m, first.NetPowerHistory[^2].Watts);
-        Assert.Equal(-150m, first.NetPowerHistory[^1].Watts);
+        Assert.Equal(60, first.NetPowerHistory.Count);
+        Assert.Equal(new PowerSample(now.AddMinutes(-59), 200m), first.NetPowerHistory[0]);
+        Assert.Equal(new PowerSample(now.AddMinutes(-58), 200m), first.NetPowerHistory[1]);
+        Assert.Equal(new PowerSample(now.AddMinutes(-20), 500m), first.NetPowerHistory[^21]);
+        Assert.Equal(0m, first.NetPowerHistory[^4].Watts);
+        Assert.Equal(-250m, first.NetPowerHistory[^3].Watts);
+        Assert.Equal(-150m, first.NetPowerHistory[^2].Watts);
+        Assert.Equal(new PowerSample(now, 0m), first.NetPowerHistory[^1]);
         Assert.DoesNotContain("not returned", JsonSerializer.Serialize(first));
         Assert.DoesNotContain("synthetic-test-token", JsonSerializer.Serialize(first));
         Assert.Equal(1, historyCalls);
 
         clock.Now = now.AddMinutes(1);
         var next = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
-        Assert.Equal(15, next.NetPowerHistory.Count);
-        Assert.Equal(now.AddSeconds(30), next.NetPowerHistory[^1].TimestampUtc);
-        Assert.Equal(600m, next.NetPowerHistory[^1].Watts);
-        Assert.Equal(-300m, next.NetPowerHistory[^2].Watts);
+        Assert.Equal(60, next.NetPowerHistory.Count);
+        Assert.Equal(new PowerSample(now.AddMinutes(-58), 200m), next.NetPowerHistory[0]);
+        Assert.Equal(new PowerSample(now.AddMinutes(1), 0m), next.NetPowerHistory[^1]);
+        Assert.Equal(new PowerSample(now, 150m), next.NetPowerHistory[^2]);
+        Assert.Equal(new PowerSample(now.AddMinutes(-1), -225m), next.NetPowerHistory[^3]);
         Assert.Equal(2, historyCalls);
+        Assert.Null(next.NetPower);
     }
 
-    [Fact]
-    public async Task Power_history_accepts_initial_state_at_microsecond_precision()
+    [Theory]
+    [InlineData("-0.42", "kW", -420)]
+    [InlineData("unavailable", "W", null)]
+    public async Task Mapped_net_grid_sensor_is_used_for_current_value_and_history_without_import_export_alignment(
+        string currentState, string currentUnit, int? expectedWatts)
     {
-        var now = new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.Zero).AddTicks(1234567);
+        var now = new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.Zero);
+        var historyCalls = 0;
+        var handler = new CallbackHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.StartsWith("/api/states/", StringComparison.Ordinal))
+            {
+                return path.EndsWith("sensor.synthetic_net", StringComparison.Ordinal)
+                    ? JsonResponse(JsonSerializer.Serialize(new
+                    {
+                        state = currentState,
+                        attributes = new { unit_of_measurement = currentUnit }
+                    }))
+                    : JsonResponse("""{"state":"100","attributes":{"unit_of_measurement":"W"}}""");
+            }
+
+            historyCalls++;
+            Assert.Contains("filter_entity_id=sensor.synthetic_net", request.RequestUri.Query);
+            Assert.DoesNotContain("synthetic_import", request.RequestUri.Query);
+            Assert.DoesNotContain("synthetic_export", request.RequestUri.Query);
+            var start = DateTimeOffset.Parse(Uri.UnescapeDataString(path.Split('/')[4]));
+            object State(DateTimeOffset at, string value, string unit) => new
+            {
+                entity_id = "sensor.synthetic_net",
+                state = value,
+                last_updated = at.ToString("O"),
+                attributes = new { unit_of_measurement = unit }
+            };
+            return JsonResponse(JsonSerializer.Serialize(new[]
+            {
+                new[]
+                {
+                    State(start, "150", "W"),
+                    State(now.AddMinutes(-3), "-0.25", "kW"),
+                    State(now.AddMinutes(-2), "unavailable", "W"),
+                    State(now.AddMinutes(-1), "80", "W")
+                }
+            }));
+        });
+        var clock = new FixedTimeProvider(now);
+        var source = CreateReadingsSource(handler, clock, new Dictionary<string, string>
+        {
+            ["GridImportPower"] = "sensor.synthetic_import",
+            ["GridExportPower"] = "sensor.synthetic_export",
+            ["GridNetPower"] = "sensor.synthetic_net"
+        });
+
+        var grid = (GridAreaData)await source.ReadAreaAsync(EnergyArea.Grid, CancellationToken.None);
+
+        Assert.Equal(1, historyCalls);
+        Assert.NotNull(grid.NetPower);
+        Assert.Equal(expectedWatts, (int?)grid.NetPower.Value);
+        Assert.Equal(MeasurementUnit.Watt, grid.NetPower.Unit);
+        Assert.Equal(expectedWatts is null ? MeasurementAvailability.Unavailable : MeasurementAvailability.Available,
+            grid.NetPower.Availability);
+        Assert.Equal(100m, grid.ImportPower.Value);
+        Assert.Equal(100m, grid.ExportPower.Value);
+        Assert.False(grid.PowerHistoryUnavailable);
+        Assert.Equal(60, grid.NetPowerHistory.Count);
+        Assert.Equal(new PowerSample(now.AddMinutes(-59), 150m), grid.NetPowerHistory[0]);
+        Assert.Equal(new PowerSample(now.AddMinutes(-4), 150m), grid.NetPowerHistory[^5]);
+        Assert.Equal(new PowerSample(now.AddMinutes(-3), -250m), grid.NetPowerHistory[^4]);
+        Assert.Equal(new PowerSample(now.AddMinutes(-2), 0m), grid.NetPowerHistory[^3]);
+        Assert.Equal(new PowerSample(now.AddMinutes(-1), 80m), grid.NetPowerHistory[^2]);
+        Assert.Equal(new PowerSample(now, 0m), grid.NetPowerHistory[^1]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Solar_history_holds_values_and_time_weights_known_periods_without_replacing_current_availability(bool hasHistory)
+    {
+        var currentMinute = new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.Zero);
+        var now = currentMinute.AddSeconds(30);
         var handler = new CallbackHandler((request, _) =>
         {
             if (!request.RequestUri!.AbsolutePath.StartsWith("/api/history/", StringComparison.Ordinal))
             {
-                return JsonResponse("""{"state":"100","attributes":{"unit_of_measurement":"W"}}""");
+                return JsonResponse(hasHistory
+                    ? """{"state":"unavailable","attributes":{"unit_of_measurement":"W"}}"""
+                    : """{"state":"100","attributes":{"unit_of_measurement":"W"}}""");
             }
 
             var start = DateTimeOffset.Parse(Uri.UnescapeDataString(request.RequestUri.AbsolutePath.Split('/')[4]));
-            var recorderStart = start.AddTicks(-(start.Ticks % 10));
+            Assert.Equal(currentMinute.AddMinutes(-59).AddTicks(-10), start);
+            if (!hasHistory)
+            {
+                return JsonResponse("[]");
+            }
+
+            object State(DateTimeOffset at, string value) =>
+                new { entity_id = "sensor.synthetic_solar", state = value, last_updated = at.ToString("O"),
+                    attributes = new { unit_of_measurement = "W" } };
             return JsonResponse(JsonSerializer.Serialize(new[]
             {
-                new[] { recorderStart }.Concat(Enumerable.Range(1, 15).Select(index => now.AddMinutes(index - 16)))
-                    .Select(at => new { entity_id = "sensor.synthetic_solar", state = "100", last_updated = at.ToString("O"),
-                        attributes = new { unit_of_measurement = "W" } }).ToArray()
+                new[] { State(start, "700"), State(currentMinute.AddMinutes(-2), "unavailable"),
+                    State(currentMinute.AddMinutes(-1), "100"), State(currentMinute.AddSeconds(-30), "400"),
+                    State(currentMinute.AddSeconds(-15), "unknown"), State(currentMinute, "300"),
+                    State(currentMinute.AddSeconds(10), "600") }
             }));
         });
         var runtime = CreateRuntime(new Dictionary<string, string?>
@@ -374,8 +541,14 @@ public sealed class HomeAssistantEntityClientTests
 
         var solar = (SolarAreaData)await source.ReadAreaAsync(EnergyArea.Solar, CancellationToken.None);
 
+        Assert.Equal(hasHistory ? MeasurementAvailability.Unavailable : MeasurementAvailability.Available,
+            solar.ProductionPower.Availability);
+        Assert.Equal(hasHistory ? (decimal?)null : 100m, solar.ProductionPower.Value);
         Assert.False(solar.PowerHistoryUnavailable);
-        Assert.Equal(15, solar.PowerHistory.Count);
+        // Held 700 W, a fully unavailable minute, (30 s x 100 + 15 s x 400) / 45 s, and the partial minute up to now.
+        decimal Expected(int index) => !hasHistory ? 0m : index switch { 57 => 0m, 58 => 200m, 59 => 500m, _ => 700m };
+        Assert.Equal(Enumerable.Range(0, 60).Select(index => new PowerSample(
+            currentMinute.AddMinutes(index - 59), Expected(index))), solar.PowerHistory);
     }
 
     [Fact]

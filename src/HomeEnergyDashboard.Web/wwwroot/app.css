@@ -315,6 +315,7 @@ h3 {
 }
 
 .energy-today {
+    --energy-export-color: #bdc8ff;
     margin-bottom: 2rem;
     padding: 1.2rem;
     border: 1px solid var(--border);
@@ -349,7 +350,7 @@ h3 {
 
 .energy-import { --energy-color: #ef8175; }
 .energy-solar { --energy-color: #1e90ff; }
-.energy-export { --energy-color: var(--accent); }
+.energy-export { --energy-color: var(--energy-export-color); }
 
 .energy-plot {
     display: grid;
@@ -377,6 +378,26 @@ h3 {
     transform: translateY(-50%);
 }
 
+.energy-chart-plot {
+    position: relative;
+}
+
+.energy-hour-target {
+    position: absolute;
+    inset-block: 0;
+    border: 0;
+    border-radius: 2px;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.energy-hour-target:focus-visible,
+.energy-hour-target[aria-pressed="true"] {
+    outline: 1px solid currentColor;
+    outline-offset: -1px;
+}
+
 .energy-chart {
     display: block;
     width: 100%;
@@ -395,7 +416,19 @@ h3 {
 
 .energy-bar-import { fill: #ef8175; }
 .energy-bar-solar { fill: #1e90ff; }
-.energy-bar-export { fill: var(--accent); }
+.energy-bar-export { fill: var(--energy-export-color); }
+
+.energy-selected-details {
+    grid-column: 1 / -1;
+}
+
+.energy-selected-details > p {
+    margin-bottom: .4rem;
+}
+
+.energy-selected-details .energy-export strong {
+    color: var(--energy-color);
+}
 
 .card-detail-content {
     margin-top: 1rem;

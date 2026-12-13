@@ -29,6 +29,8 @@
                      DisplayValue="NetGridPower"
                      History="Snapshot.Grid.Data?.NetPowerHistory"
                      HistoryUnavailable="@(Snapshot.Grid.Data?.PowerHistoryUnavailable ?? false)"
+                     HistoryColor="GridHistoryColor"
+                     HistoryColorBoundaries="ExportCompensationBoundaries"
                      AreaAvailability="Snapshot.Grid.Availability"
                      RetrievedAtUtc="Snapshot.Grid.RetrievedAtUtc"
                      NowUtc="NowUtc"
@@ -204,7 +206,21 @@
         NetGridPower?.Value is > 0 ? "GridImport" :
         NetGridPower?.Value is < 0 ? "GridExport" : "NetPower", Locale);
 
+    private const string UnknownTariffColor = "var(--muted)";
+
     private string GridPriceStyle
+    {
+        get
+        {
+            var color = NetGridPower?.Value is < 0
+                ? Snapshot.Grid.Availability == AreaAvailability.Available
+                    ? ExportColorAt(NowUtc) : UnknownTariffColor
+                : PurchaseColor;
+            return $"--reading-color: {color}; --reading-value-color: {color}";
+        }
+    }
+
+    private string PurchaseColor
     {
         get
         {
@@ -214,18 +230,56 @@
                         interval.StartUtc <= NowUtc && interval.EndUtc > NowUtc)
                     .OrderBy(interval => interval.StartUtc).FirstOrDefault()
                 : null;
-            var color = current?.ValuePerKilowattHour is { } price
-                ? PriceColorScale.ColorForPrice(price, PriceColorCutoff) : "var(--muted)";
-            return $"--reading-color: {color}; --reading-value-color: {color}";
+            return current?.ValuePerKilowattHour is { } price
+                ? PriceColorScale.ColorForPrice(price, PriceColorCutoff) : UnknownTariffColor;
         }
     }
+
+    private Func<DateTimeOffset, decimal, string> GridHistoryColor
+    {
+        get
+        {
+            var purchaseColor = PurchaseColor;
+            return (timestamp, watts) => watts < 0 ? ExportColorAt(timestamp) : purchaseColor;
+        }
+    }
+
+    private IReadOnlyList<DateTimeOffset> ExportCompensationBoundaries =>
+        Snapshot.Grid.Data?.ExportCompensation
+            .SelectMany(interval => new[] { interval.StartUtc, interval.EndUtc }).Distinct().ToArray() ?? [];
+
+    private string ExportColorAt(DateTimeOffset timestamp) =>
+        Snapshot.Grid.Data?.ExportCompensation.FirstOrDefault(interval =>
+            interval.StartUtc <= timestamp && timestamp < interval.EndUtc)?.EurosPerKilowattHour switch
+        {
+            > 0m => "#53c77a",
+            0m => "#efc84a",
+            < 0m => "#ef6b63",
+            null => UnknownTariffColor
+        };
 
     private ReadingDisplayValue? NetGridPower
     {
         get
         {
-            if (Snapshot.Grid.Data is not { } grid ||
-                !TryGetWatts(grid.ImportPower, out var importWatts) ||
+            if (Snapshot.Grid.Data is not { } grid)
+            {
+                return null;
+            }
+
+            if (grid.NetPower is { } net)
+            {
+                return TryGetWatts(net, out var netWatts)
+                    ? new ReadingDisplayValue(
+                        netWatts,
+                        MeasurementUnit.Watt,
+                        net.Availability,
+                        ShowSign: true,
+                        RetrievedAtUtc: net.RetrievedAtUtc)
+                    : null;
+            }
+
+            if (!TryGetWatts(grid.ImportPower, out var importWatts) ||
                 !TryGetWatts(grid.ExportPower, out var exportWatts) ||
                 importWatts < 0 ||
                 exportWatts < 0)

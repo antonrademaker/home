@@ -163,7 +163,7 @@ public sealed partial class EnergyRuntimeConfiguration(IConfiguration configurat
             EnergyRole.SolarProductionEnergy, EnergyRole.SolarForecastSnapshots, EnergyRole.WeatherForecast,
             EnergyRole.WeatherCloudForecast
         ],
-        EnergyArea.Grid => [EnergyRole.GridImportPower, EnergyRole.GridExportPower],
+        EnergyArea.Grid => [EnergyRole.GridImportPower, EnergyRole.GridExportPower, EnergyRole.GridNetPower],
         EnergyArea.Vehicle =>
         [
             EnergyRole.VehicleChargingPower, EnergyRole.VehicleBatteryPercentage,
@@ -187,5 +187,6 @@ public enum SyntheticScenario
     Missing,
     Stale,
     Charging,
-    Outage
+    Outage,
+    Exporting
 }

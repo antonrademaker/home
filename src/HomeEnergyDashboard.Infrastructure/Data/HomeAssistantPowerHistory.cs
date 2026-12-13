@@ -16,27 +16,30 @@ public sealed partial class HomeAssistantEnergyDataSource
     {
         var import = await ReadMeasurementAsync(options, EnergyRole.GridImportPower, MeasurementUnit.Watt, cancellationToken);
         var export = await ReadMeasurementAsync(options, EnergyRole.GridExportPower, MeasurementUnit.Watt, cancellationToken);
-        var history = await ReadPowerHistoryPartAsync(
-            options, EnergyArea.Grid, [EnergyRole.GridImportPower, EnergyRole.GridExportPower], cancellationToken);
-        var samples = history is null ? [] : NetPowerHistory(history);
+        // A native net sensor avoids aligning separately updated import and export sensors; never mix both sources.
+        var netMapped = configuration.TryGetEntityId(options, EnergyRole.GridNetPower, out _);
+        var net = netMapped
+            ? await ReadMeasurementAsync(options, EnergyRole.GridNetPower, MeasurementUnit.Watt, cancellationToken)
+            : null;
+        EnergyRole[] historyRoles = netMapped
+            ? [EnergyRole.GridNetPower]
+            : [EnergyRole.GridImportPower, EnergyRole.GridExportPower];
+        var history = await ReadPowerHistoryPartAsync(options, EnergyArea.Grid, historyRoles, cancellationToken);
         return await WithEnergyTodayAsync(new GridAreaData(import, export)
         {
-            NetPowerHistory = samples,
-            PowerHistoryUnavailable = history is null || samples.Count(sample => sample.Watts is not null) < 2
+            NetPower = net,
+            NetPowerHistory = history ?? [],
+            PowerHistoryUnavailable = history is null
         }, options, cancellationToken);
     }
 
-    private static SolarAreaData WithPowerHistory(SolarAreaData solar, PowerHistoryCache? history) => solar with
+    private static SolarAreaData WithPowerHistory(SolarAreaData solar, PowerSample[]? history) => solar with
     {
-        PowerHistory = history is null ? [] : history.Samples[EnergyRole.SolarProductionPower]
-            .Where(sample => !sample.IsInitial)
-            .TakeLast(15)
-            .Select(sample => new PowerSample(sample.TimestampUtc, sample.Watts)).ToArray(),
-        PowerHistoryUnavailable = history is null || history.Samples[EnergyRole.SolarProductionPower]
-            .Where(sample => !sample.IsInitial).TakeLast(15).Count(sample => sample.Watts is not null) < 2
+        PowerHistory = history ?? [],
+        PowerHistoryUnavailable = history is null
     };
 
-    private async Task<PowerHistoryCache?> ReadPowerHistoryPartAsync(
+    private async Task<PowerSample[]?> ReadPowerHistoryPartAsync(
         EnergyRuntimeOptions options, EnergyArea area, EnergyRole[] roles, CancellationToken cancellationToken)
     {
         try
@@ -46,52 +49,26 @@ public sealed partial class HomeAssistantEnergyDataSource
                     ? id : throw new EnergyDataUnavailableException("power-history-entity-mapping-missing"));
             var settings = JsonSerializer.Serialize(new { options.HomeAssistant, mappings });
             var now = timeProvider.GetUtcNow();
-            // Home Assistant stores microseconds, so the initial state at the start time loses the last tick digit.
-            now = now.AddTicks(-(now.Ticks % 10));
-            _powerHistories.TryGetValue(area, out var previous);
-            if (previous is not null && (previous.Configuration != settings || previous.RetrievedAtUtc > now))
+            if (_powerHistories.TryGetValue(area, out var previous) &&
+                previous.Configuration == settings && previous.RetrievedAtUtc == now)
             {
-                previous = null;
-            }
-            if (previous?.RetrievedAtUtc == now)
-            {
-                return previous;
+                return previous.Samples;
             }
 
-            PowerHistoryCache? result = null;
-            foreach (var lookback in new[] { TimeSpan.FromHours(1), TimeSpan.FromDays(1), TimeSpan.FromDays(10) })
-            {
-                // Re-read the retained tail so delayed Recorder writes are not skipped.
-                var start = previous is null ? now - lookback : previous.Samples.Values
-                    .SelectMany(series => series).Where(sample => !sample.IsInitial)
-                    .Select(sample => sample.TimestampUtc).DefaultIfEmpty(previous.RetrievedAtUtc).Min();
-                var response = await entityClient.ReadHistoryAsync(
-                    mappings.Values.ToArray(), start, now, previous is null, cancellationToken);
-                var samples = ParsePowerHistory(response, mappings, start, now, previous is null);
-                if (previous is not null)
-                {
-                    samples = roles.ToDictionary(role => role, role => previous.Samples[role]
-                        .Concat(samples[role]).GroupBy(sample => sample.TimestampUtc)
-                        .Select(group => group.Last()).OrderBy(sample => sample.TimestampUtc).TakeLast(16).ToArray());
-                }
+            var firstMinute = PowerHistoryBuckets.FirstMinute(now);
+            // Recorder's initial state seeds the value held at the window start; later states hold until the next change.
+            var start = firstMinute.AddTicks(-10);
+            var response = await entityClient.ReadHistoryAsync(mappings.Values.ToArray(), start, now, true, cancellationToken);
+            var samples = ParsePowerHistory(response, mappings, start, now);
+            var readings = area != EnergyArea.Grid
+                ? samples[EnergyRole.SolarProductionPower].Select(sample => new PowerSample(sample.TimestampUtc, sample.Watts))
+                : samples.TryGetValue(EnergyRole.GridNetPower, out var netSamples)
+                    ? netSamples.Select(sample => new PowerSample(sample.TimestampUtc, sample.Watts))
+                    : NetPowerHistory(samples);
+            var buckets = PowerHistoryBuckets.Average(firstMinute, now, readings.ToArray());
 
-                result = new PowerHistoryCache(settings, now, samples);
-                var hasEnoughSamples = area == EnergyArea.Grid
-                    ? NetPowerHistory(result).Count >= 15
-                    : samples.Values.All(series => series.Count(sample => !sample.IsInitial) >= 15);
-                if (previous is not null || hasEnoughSamples)
-                {
-                    break;
-                }
-            }
-
-            if (result is null || result.Samples.Values.Any(series => series.All(sample => sample.Watts is null)))
-            {
-                throw new EnergyDataUnavailableException("power-history-empty");
-            }
-
-            _powerHistories[area] = result;
-            return result;
+            _powerHistories[area] = new PowerHistoryCache(settings, now, buckets);
+            return buckets;
         }
         catch (EnergyDataUnavailableException exception)
         {
@@ -110,8 +87,7 @@ public sealed partial class HomeAssistantEnergyDataSource
     }
 
     private static Dictionary<EnergyRole, HistoricalPower[]> ParsePowerHistory(
-        JsonElement response, Dictionary<EnergyRole, string> mappings, DateTimeOffset start, DateTimeOffset end,
-        bool includeInitialState)
+        JsonElement response, Dictionary<EnergyRole, string> mappings, DateTimeOffset start, DateTimeOffset end)
     {
         var samples = mappings.Keys.ToDictionary(role => role, _ => new List<HistoricalPower>());
         foreach (var series in response.EnumerateArray())
@@ -147,7 +123,8 @@ public sealed partial class HomeAssistantEnergyDataSource
                 {
                     if (!state.TryGetProperty("attributes", out var attributes) || attributes.ValueKind != JsonValueKind.Object ||
                         !attributes.TryGetProperty("unit_of_measurement", out var unit) || unit.ValueKind != JsonValueKind.String ||
-                        !TryNormalizeUnit(mapping.Key, unit.GetString(), number, out var normalized) || normalized < 0)
+                        !TryNormalizeUnit(mapping.Key, unit.GetString(), number, out var normalized) ||
+                        normalized < 0 && mapping.Key != EnergyRole.GridNetPower)
                     {
                         throw new EnergyDataUnavailableException("unsupported-power-history-unit-or-value");
                     }
@@ -159,23 +136,22 @@ public sealed partial class HomeAssistantEnergyDataSource
                     throw new EnergyDataUnavailableException("invalid-power-history-value");
                 }
 
-                samples[mapping.Key].Add(new HistoricalPower(timestamp, watts, includeInitialState && timestamp == start));
+                samples[mapping.Key].Add(new HistoricalPower(timestamp, watts));
             }
         }
 
         return samples.ToDictionary(pair => pair.Key, pair => pair.Value
             .GroupBy(sample => sample.TimestampUtc).Select(group => group.Last())
-            .OrderBy(sample => sample.TimestampUtc).TakeLast(16).ToArray());
+            .OrderBy(sample => sample.TimestampUtc).ToArray());
     }
 
-    private static IReadOnlyList<PowerSample> NetPowerHistory(PowerHistoryCache history)
+    private static IEnumerable<PowerSample> NetPowerHistory(Dictionary<EnergyRole, HistoricalPower[]> samples)
     {
-        var events = history.Samples[EnergyRole.GridImportPower].Select(sample => (Role: EnergyRole.GridImportPower, Sample: sample))
-            .Concat(history.Samples[EnergyRole.GridExportPower].Select(sample => (Role: EnergyRole.GridExportPower, Sample: sample)))
+        var events = samples[EnergyRole.GridImportPower].Select(sample => (Role: EnergyRole.GridImportPower, Sample: sample))
+            .Concat(samples[EnergyRole.GridExportPower].Select(sample => (Role: EnergyRole.GridExportPower, Sample: sample)))
             .GroupBy(item => item.Sample.TimestampUtc).OrderBy(group => group.Key);
         decimal? import = null;
         decimal? export = null;
-        var result = new List<PowerSample>();
         foreach (var group in events)
         {
             foreach (var item in group)
@@ -190,18 +166,51 @@ public sealed partial class HomeAssistantEnergyDataSource
                 }
             }
 
-            if (group.Any(item => !item.Sample.IsInitial))
+            // Net power is unknown until both sides are known and whenever either side becomes unknown.
+            yield return new PowerSample(group.Key, import - export);
+        }
+    }
+
+    private sealed record HistoricalPower(DateTimeOffset TimestampUtc, decimal? Watts);
+    private sealed record PowerHistoryCache(string Configuration, DateTimeOffset RetrievedAtUtc, PowerSample[] Samples);
+}
+
+internal static class PowerHistoryBuckets
+{
+    private const int Count = 60;
+
+    public static DateTimeOffset FirstMinute(DateTimeOffset now) =>
+        new DateTimeOffset(now.UtcTicks - now.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero).AddMinutes(1 - Count);
+
+    public static PowerSample[] Create(DateTimeOffset firstMinute) =>
+        Enumerable.Range(0, Count).Select(index => new PowerSample(firstMinute.AddMinutes(index), 0m)).ToArray();
+
+    // Each ordered reading holds until the next one (or now); minutes average only over time with a known value.
+    public static PowerSample[] Average(DateTimeOffset firstMinute, DateTimeOffset now, PowerSample[] readings)
+    {
+        var origin = firstMinute.UtcTicks;
+        var sums = new decimal[Count];
+        var known = new long[Count];
+        for (var i = 0; i < readings.Length; i++)
+        {
+            if (readings[i].Watts is not { } watts)
             {
-                result.Add(new PowerSample(group.Key,
-                    import is { } importWatts && export is { } exportWatts && importWatts >= 0 && exportWatts >= 0
-                        ? importWatts - exportWatts : null));
+                continue;
+            }
+
+            var from = Math.Max(readings[i].TimestampUtc.UtcTicks, origin);
+            var to = Math.Min(i + 1 < readings.Length ? readings[i + 1].TimestampUtc.UtcTicks : now.UtcTicks, now.UtcTicks);
+            while (from < to)
+            {
+                var index = (int)((from - origin) / TimeSpan.TicksPerMinute);
+                var end = Math.Min(to, origin + (index + 1) * TimeSpan.TicksPerMinute);
+                sums[index] += watts * (end - from);
+                known[index] += end - from;
+                from = end;
             }
         }
 
-        return result.TakeLast(15).ToArray();
+        return Enumerable.Range(0, Count).Select(index => new PowerSample(firstMinute.AddMinutes(index),
+            known[index] == 0 ? 0m : Math.Round(sums[index] / known[index], 2))).ToArray();
     }
-
-    private sealed record HistoricalPower(DateTimeOffset TimestampUtc, decimal? Watts, bool IsInitial);
-    private sealed record PowerHistoryCache(
-        string Configuration, DateTimeOffset RetrievedAtUtc, Dictionary<EnergyRole, HistoricalPower[]> Samples);
 }

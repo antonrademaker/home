@@ -30,10 +30,9 @@
         </summary>
         <div class="card-detail-content">
             <dl class="flow-breakdown">
-                <div><dt>@DashboardText.Get("SolarProduction", Locale)</dt><dd>@FormatWatts(SolarAvailability == AreaAvailability.Unavailable ? null : SolarProduction)</dd></div>
-                <div><dt>@DashboardText.Get("GridImport", Locale)</dt><dd>@FormatWatts(GridData?.ImportPower)</dd></div>
-                <div><dt>@DashboardText.Get("GridExport", Locale)</dt><dd>@FormatWatts(GridData?.ExportPower)</dd></div>
-                <div><dt>@DashboardText.Get("FlowEstimatedHomeUse", Locale)</dt><dd>@FormatWatts(EstimatedHomeUse)</dd></div>
+                <div><dt>@DashboardText.Get("SolarProduction", Locale)</dt><dd>@FormatWatts(SolarWatts)</dd></div>
+                <div><dt>@DashboardText.Get("GridImport", Locale)</dt><dd>@FormatWatts(ImportWatts)</dd></div>
+                <div><dt>@DashboardText.Get("GridExport", Locale)</dt><dd>@FormatWatts(ExportWatts)</dd></div>
             </dl>
             <p class="reading-detail">@DashboardText.Get("FlowDetail", Locale)</p>
         </div>
@@ -57,22 +56,12 @@
                     : FlowState.Unavailable;
             }
 
-            var import = GridData.ImportPower;
-            var export = GridData.ExportPower;
-            if (GridAvailability == AreaAvailability.Unavailable ||
-                !HasValue(import) ||
-                !HasValue(export))
-            {
-                return FlowState.Unavailable;
-            }
-
-            if (import.Value < 0 || export.Value < 0)
+            if (NetWatts is not { } net)
             {
                 return FlowState.Unavailable;
             }
 
             // Phases can import and export simultaneously; the net value decides the direction.
-            var net = import.Value - export.Value;
             if (net > 0)
             {
                 return FlowState.DrawingFromGrid;
@@ -83,10 +72,7 @@
                 return FlowState.ExportingToGrid;
             }
 
-            return SolarAvailability != AreaAvailability.Unavailable &&
-                   SolarProduction is { Value: > 0, Availability: not MeasurementAvailability.Unavailable }
-                ? FlowState.LocalSupply
-                : FlowState.NoGridFlow;
+            return SolarWatts is > 0 ? FlowState.LocalSupply : FlowState.NoGridFlow;
         }
     }
 
@@ -97,6 +83,7 @@
         GridAvailability == AreaAvailability.Stale ||
         GridData?.ImportPower.Availability == MeasurementAvailability.Stale ||
         GridData?.ExportPower.Availability == MeasurementAvailability.Stale ||
+        GridData?.NetPower?.Availability == MeasurementAvailability.Stale ||
         State == FlowState.LocalSupply &&
         (SolarAvailability == AreaAvailability.Stale ||
          SolarProduction?.Availability == MeasurementAvailability.Stale);
@@ -121,23 +108,38 @@
         _ => "FlowUnavailable"
     }, Locale);
 
-    private decimal? EstimatedHomeUse =>
-        State is FlowState.Unavailable or FlowState.Loading ||
-        SolarAvailability == AreaAvailability.Unavailable ||
-        SolarProduction is null || !HasValue(SolarProduction)
-            ? null
-            : SolarProduction.Value!.Value + GridData!.ImportPower.Value!.Value - GridData.ExportPower.Value!.Value;
+    private decimal? SolarWatts => SolarAvailability == AreaAvailability.Unavailable
+        ? null : ToWatts(SolarProduction);
 
-    private string FormatWatts(Measurement? measurement) =>
-        FormatWatts(measurement is not null && HasValue(measurement) ? measurement.Value : null);
+    private decimal? ImportWatts => GridAvailability == AreaAvailability.Unavailable
+        ? null : ToWatts(GridData?.ImportPower);
+
+    private decimal? ExportWatts => GridAvailability == AreaAvailability.Unavailable
+        ? null : ToWatts(GridData?.ExportPower);
+
+    // A mapped native net sensor is authoritative; import minus export is used only when it is not mapped.
+    private decimal? NetWatts => GridData?.NetPower is { } net
+        ? GridAvailability == AreaAvailability.Unavailable ? null : ToSignedWatts(net)
+        : ImportWatts - ExportWatts;
+
+    private static decimal? ToSignedWatts(Measurement measurement) => measurement switch
+    {
+        { Availability: MeasurementAvailability.Unavailable } => null,
+        { Unit: MeasurementUnit.Watt } => measurement.Value,
+        { Unit: MeasurementUnit.Kilowatt } => measurement.Value * 1000m,
+        _ => null
+    };
 
     private string FormatWatts(decimal? watts) => watts is { } value
         ? $"{value.ToString("N0", CultureInfo.GetCultureInfo(Locale))} {DashboardText.Get("UnitWatt", Locale)}"
         : DashboardText.Get("Unavailable", Locale);
 
-    private static bool HasValue(Measurement measurement) =>
-        measurement.Value is not null &&
-        measurement.Availability != MeasurementAvailability.Unavailable;
+    private static decimal? ToWatts(Measurement? measurement) => measurement switch
+    {
+        { Unit: MeasurementUnit.Watt, Value: >= 0 } => measurement.Value,
+        { Unit: MeasurementUnit.Kilowatt, Value: >= 0 } => measurement.Value * 1000m,
+        _ => null
+    };
 
     private enum FlowState
     {

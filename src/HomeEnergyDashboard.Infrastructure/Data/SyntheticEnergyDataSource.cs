@@ -42,13 +42,44 @@ public sealed class SyntheticEnergyDataSource(
         {
             EnergyArea.Prices => CreatePrices(now, retrievedAt, availability, scenario),
             EnergyArea.Solar => CreateSolar(now, retrievedAt, availability, scenario),
-            EnergyArea.Grid => CreateGrid(retrievedAt, availability, scenario),
+            EnergyArea.Grid => scenario == SyntheticScenario.Exporting
+                ? CreateExportingGrid(now)
+                : CreateGrid(now, retrievedAt, availability, scenario),
             EnergyArea.Vehicle => CreateVehicle(retrievedAt, availability, scenario),
             EnergyArea.Weather => CreateWeather(retrievedAt, availability, scenario),
             _ => throw new ArgumentOutOfRangeException(nameof(area))
         };
 
         return Task.FromResult(data);
+    }
+
+    private static GridAreaData CreateExportingGrid(DateTimeOffset now)
+    {
+        var hour = new DateTimeOffset(now.UtcDateTime.Date.AddHours(now.Hour), TimeSpan.Zero);
+        var history = PowerHistoryBuckets.Create(PowerHistoryBuckets.FirstMinute(now));
+        for (var index = 0; index < history.Length; index++)
+        {
+            var sample = history[index];
+            var minute = sample.TimestampUtc.Minute;
+            history[index] = sample with { Watts = minute is >= 5 and < 10 ? 180m : -420m };
+        }
+
+        var current = history[^1].Watts.GetValueOrDefault();
+        return new GridAreaData(
+            Available(EnergyRole.GridImportPower, Math.Max(0m, current), MeasurementUnit.Watt, now, MeasurementAvailability.Available),
+            Available(EnergyRole.GridExportPower, Math.Max(0m, -current), MeasurementUnit.Watt, now, MeasurementAvailability.Available))
+        {
+            NetPower = Available(EnergyRole.GridNetPower, current, MeasurementUnit.Watt, now, MeasurementAvailability.Available),
+            NetPowerHistory = history,
+            ExportCompensation = new[] { hour.AddHours(-1), hour }.SelectMany(start => new ExportCompensationInterval[]
+            {
+                new(start, start.AddMinutes(15), 0.12m),
+                new(start.AddMinutes(15), start.AddMinutes(30), 0m),
+                new(start.AddMinutes(30), start.AddMinutes(45), -0.02m)
+            }).ToArray(),
+            EnergyTodayConfigured = true,
+            EnergyToday = CreateEnergyToday(now)
+        };
     }
 
     private static PriceAreaData CreatePrices(
@@ -103,7 +134,10 @@ public sealed class SyntheticEnergyDataSource(
             : Available(EnergyRole.SolarProductionPower, 1850m, MeasurementUnit.Watt, retrievedAt, availability);
         if (scenario == SyntheticScenario.Missing)
         {
-            return new SolarAreaData(production, []);
+            return new SolarAreaData(production, [])
+            {
+                PowerHistory = PowerHistoryBuckets.Create(PowerHistoryBuckets.FirstMinute(now))
+            };
         }
 
         var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
@@ -116,7 +150,7 @@ public sealed class SyntheticEnergyDataSource(
             .Select(hour => ForecastFor(today.AddHours(hour), retrievedAt)).ToArray();
         return new SolarAreaData(production, forecasts)
         {
-            PowerHistory = CreatePowerHistory(retrievedAt, 1850m),
+            PowerHistory = CreatePowerHistory(now, retrievedAt, 1850m),
             RemainingTodayKilowattHours = forecasts
                 .Where(hour => hour.PeriodEndUtc > now && hour.PeriodStartUtc < today.AddDays(1))
                 .Sum(hour => hour.Value * (decimal)Math.Min(1, (hour.PeriodEndUtc - now).TotalHours)),
@@ -139,6 +173,7 @@ public sealed class SyntheticEnergyDataSource(
     }
 
     private static GridAreaData CreateGrid(
+        DateTimeOffset now,
         DateTimeOffset retrievedAt,
         MeasurementAvailability availability,
         SyntheticScenario scenario)
@@ -150,7 +185,7 @@ public sealed class SyntheticEnergyDataSource(
 
         return new GridAreaData(import, export)
         {
-            NetPowerHistory = scenario == SyntheticScenario.Missing ? [] : CreatePowerHistory(retrievedAt, 0m),
+            NetPowerHistory = PowerHistoryBuckets.Create(PowerHistoryBuckets.FirstMinute(now)),
             EnergyTodayConfigured = true,
             EnergyTodayUnavailable = scenario == SyntheticScenario.Missing,
             EnergyToday = scenario == SyntheticScenario.Missing ? [] : CreateEnergyToday(retrievedAt)
@@ -238,10 +273,16 @@ public sealed class SyntheticEnergyDataSource(
         MeasurementAvailability availability) =>
         new(role, value, unit, availability, "Synthetic", retrievedAt, retrievedAt);
 
-    private static IReadOnlyList<PowerSample> CreatePowerHistory(DateTimeOffset end, decimal current) =>
-        Enumerable.Range(0, 15).Select(index => new PowerSample(
-            end.AddMinutes(index - 14),
-            current == 0 ? 0m : current + (index % 5 - 4) * 80m)).ToArray();
+    private static PowerSample[] CreatePowerHistory(DateTimeOffset now, DateTimeOffset retrievedAt, decimal current)
+    {
+        var buckets = PowerHistoryBuckets.Create(PowerHistoryBuckets.FirstMinute(now));
+        for (var index = 0; index < buckets.Length && buckets[index].TimestampUtc <= retrievedAt; index++)
+        {
+            buckets[index] = buckets[index] with { Watts = current + (index % 5 - 4) * 80m };
+        }
+
+        return buckets;
+    }
 
     private static Measurement Unavailable(EnergyRole role, MeasurementUnit unit, DateTimeOffset retrievedAt) =>
         new(role, null, unit, MeasurementAvailability.Unavailable, "Synthetic", retrievedAt, null);
