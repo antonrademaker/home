@@ -23,4 +23,5 @@ None.
 ## Impact
 
 - Affects the shared dashboard UI, localised text, styling, and component tests.
-- No change to tariff calculation, data fetching, API contracts, runtime settings, or the full price chart's selection rules.
+- No change to tariff calculation, data fetching, API contracts, image runtime settings, or the full price chart's selection rules.
+- Local Aspire orchestration only: run the dashboard resource in the `Development` environment, so an unpublished build serves its static assets (CSS) while the launch profile is excluded.
