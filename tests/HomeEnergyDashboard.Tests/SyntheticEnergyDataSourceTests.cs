@@ -86,7 +86,7 @@ public sealed class SyntheticEnergyDataSourceTests
         Assert.Contains(grid.ExportCompensation, interval => interval.EurosPerKilowattHour > 0);
         Assert.Contains(grid.ExportCompensation, interval => interval.EurosPerKilowattHour == 0);
         Assert.Equal(-0.02m,
-            Assert.Single(grid.ExportCompensation.Where(interval => interval.StartUtc <= Now && Now < interval.EndUtc))
+            Assert.Single(grid.ExportCompensation, interval => interval.StartUtc <= Now && Now < interval.EndUtc)
                 .EurosPerKilowattHour);
     }
 

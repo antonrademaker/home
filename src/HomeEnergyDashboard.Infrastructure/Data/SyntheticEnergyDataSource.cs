@@ -187,6 +187,7 @@ public sealed class SyntheticEnergyDataSource(
         {
             NetPowerHistory = PowerHistoryBuckets.Create(PowerHistoryBuckets.FirstMinute(now)),
             EnergyTodayConfigured = true,
+            EnergyTodayObservedThroughUtc = retrievedAt,
             EnergyTodayUnavailable = scenario == SyntheticScenario.Missing,
             EnergyToday = scenario == SyntheticScenario.Missing ? [] : CreateEnergyToday(retrievedAt)
         };

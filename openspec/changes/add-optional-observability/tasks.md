@@ -48,8 +48,8 @@ Roadmap IDs: OBS-01 covers groups 1–3, OBS-02 group 4, OBS-03 group 5, OBS-04 
 
 ## 5. Cluster storage and capacity (OBS-03)
 
-- [ ] 5.1 Measure current node headroom using `talosctl` statistics, node allocation and the live pod requests. Record the figures in `.private/PLAN.md` only. If the host allows, increase guest memory. Verify that the recorded headroom covers the design's initial requests plus a margin, or record a decision to reduce scope.
-- [ ] 5.2 Add a sanitized Talos user-volume patch example and pinned local-path-provisioner configuration under `infra/talos/` or `infra/observability/`, and update `versions.yaml`. Apply the private patch. Verify by binding a test PVC, writing to it, deleting it, and confirming that the volume is separate from the system disk.
+- [ ] 5.1 Measure node headroom using the platform's statistics and live workload requests. Record deployment-specific figures in private planning. Verify that headroom covers the initial requests plus a safety margin, or decide to reduce scope or add capacity.
+- [ ] 5.2 Add a sanitized persistent-volume configuration example and pin its provisioner version. Apply the private configuration. Verify by binding a disposable test volume, writing to it, deleting it, and confirming it is isolated from system storage.
 
 ## 6. Phase A: Collector, Loki and Grafana (OBS-04)
 

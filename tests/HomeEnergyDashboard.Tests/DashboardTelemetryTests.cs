@@ -92,6 +92,39 @@ public sealed class DashboardTelemetryTests
     }
 
     [Fact]
+    public async Task Invalid_state_response_is_recorded_as_a_failed_upstream_read()
+    {
+        var spans = new List<Activity>();
+        await using var factory = CreateFactory("http://127.0.0.1:1", builder => builder.ConfigureServices(
+            services => services.ConfigureOpenTelemetryTracerProvider(tracing => tracing
+                .SetSampler(new AlwaysOnSampler()).AddInMemoryExporter(spans))));
+        var configuration = new EnergyRuntimeConfiguration(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Energy:Mode"] = "HomeAssistant",
+                ["Energy:ProviderCoverageConfirmed"] = "true",
+                ["Energy:HomeAssistant:BaseUrl"] = "https://ha.example/",
+                ["Energy:HomeAssistant:Token"] = "synthetic-test-token"
+            }).Build());
+        using var client = new HttpClient(new SyntheticHandler(
+            () => new(HttpStatusCode.OK) { Content = new StringContent("""{"attributes":{}}""") }));
+        var entityClient = new HomeAssistantEntityClient(
+            client,
+            configuration,
+            TimeProvider.System,
+            telemetry: factory.Services.GetRequiredService<EnergyTelemetry>());
+
+        await Assert.ThrowsAsync<EnergyDataUnavailableException>(
+            () => entityClient.ReadStateAsync("sensor.synthetic_state", TestContext.Current.CancellationToken));
+        Assert.True(factory.Services.GetRequiredService<TracerProvider>().ForceFlush(2000));
+
+        var span = Assert.Single(spans, activity => activity.Kind == ActivityKind.Client);
+        Assert.Equal("failure", span.GetTagItem("outcome"));
+        Assert.Equal("unavailable", span.GetTagItem("error.type"));
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
+    }
+
+    [Fact]
     public async Task Exported_logs_contain_only_reviewed_bodies_and_no_request_secrets()
     {
         var logs = new ConcurrentQueue<LogSnapshot>();

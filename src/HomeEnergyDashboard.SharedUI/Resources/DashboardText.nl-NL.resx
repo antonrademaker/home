@@ -101,7 +101,7 @@
   <data name="EnergyCoverageUnavailable" xml:space="preserve"><value>Dekking van netmetergegevens is niet beschikbaar.</value></data>
   <data name="EnergyLastCompleteHour" xml:space="preserve"><value>Laatste volledige uur: {0}-{1}</value></data>
   <data name="EnergyNoCompleteHour" xml:space="preserve"><value>Nog geen volledig uur</value></data>
-  <data name="EnergyTotalsIncludePartialHour" xml:space="preserve"><value>De totalen van vandaag bevatten het huidige, onvolledige uur.</value></data>
+  <data name="EnergyTotalsIncludePartialHour" xml:space="preserve"><value>De totalen van vandaag bevatten een onvolledig uur.</value></data>
   <data name="EnergyFromGrid" xml:space="preserve"><value>Van net</value></data>
   <data name="EnergySolarUsed" xml:space="preserve"><value>Zon direct gebruikt</value></data>
   <data name="EnergyExported" xml:space="preserve"><value>Teruggeleverd</value></data>

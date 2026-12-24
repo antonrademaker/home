@@ -37,6 +37,7 @@ public sealed record GridAreaData(
     public bool PowerHistoryUnavailable { get; init; }
     public bool EnergyTodayConfigured { get; init; }
     public bool EnergyTodayUnavailable { get; init; }
+    public DateTimeOffset? EnergyTodayObservedThroughUtc { get; init; }
     public IReadOnlyList<EnergyUsageHour> EnergyToday { get; init; } = [];
 }
 

@@ -44,10 +44,18 @@ public static class EnergyOutlookBuilder
             .Where(interval => interval.EndUtc > now && interval.StartUtc < horizonEnd)
             .OrderBy(interval => interval.StartUtc)
             .ToArray();
+        var latestStart = horizonEnd - PriceWindowDuration;
         var candidates = intervals
-            .Where(interval => interval.StartUtc > now && interval.StartUtc <= horizonEnd.Add(-PriceWindowDuration))
-            .Select(interval => interval.StartUtc)
-            .Prepend(now)
+            .SelectMany(interval => new[]
+            {
+                interval.StartUtc,
+                interval.EndUtc,
+                interval.StartUtc - PriceWindowDuration,
+                interval.EndUtc - PriceWindowDuration
+            })
+            .Where(start => start >= now && start <= latestStart)
+            .Append(now)
+            .Append(latestStart)
             .Distinct()
             .Order()
             .Select(start => CalculatePriceWindow(intervals, start))

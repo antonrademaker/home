@@ -101,7 +101,7 @@
   <data name="EnergyCoverageUnavailable" xml:space="preserve"><value>Grid-meter coverage is unavailable.</value></data>
   <data name="EnergyLastCompleteHour" xml:space="preserve"><value>Last complete hour: {0}-{1}</value></data>
   <data name="EnergyNoCompleteHour" xml:space="preserve"><value>No complete hour yet</value></data>
-  <data name="EnergyTotalsIncludePartialHour" xml:space="preserve"><value>Today's totals include the current, incomplete hour.</value></data>
+  <data name="EnergyTotalsIncludePartialHour" xml:space="preserve"><value>Today's totals include an incomplete hour.</value></data>
   <data name="EnergyFromGrid" xml:space="preserve"><value>From grid</value></data>
   <data name="EnergySolarUsed" xml:space="preserve"><value>Solar used directly</value></data>
   <data name="EnergyExported" xml:space="preserve"><value>Exported</value></data>

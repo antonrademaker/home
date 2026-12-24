@@ -34,7 +34,7 @@ public sealed class HomeAssistantEntityClient(
     {
         var root = await ReadJsonAsync(
             HomeAssistantOperation.States, HttpMethod.Get, $"api/states/{Uri.EscapeDataString(entityId)}", null,
-            cancellationToken, entityId: entityId);
+            cancellationToken, entityId: entityId, validateResponse: root => { _ = ParseEntityState(root); });
         return ParseEntityState(root);
     }
 
@@ -196,7 +196,8 @@ public sealed class HomeAssistantEntityClient(
 
     private Task<JsonElement> ReadJsonAsync(
         HomeAssistantOperation operation, HttpMethod method, string path, object? body, CancellationToken cancellationToken,
-        JsonValueKind rootKind = JsonValueKind.Object, string? entityId = null)
+        JsonValueKind rootKind = JsonValueKind.Object, string? entityId = null,
+        Action<JsonElement>? validateResponse = null)
     {
         var options = configuration.Read();
         var configurationError = configuration.ValidateStartup(options);
@@ -247,6 +248,7 @@ public sealed class HomeAssistantEntityClient(
                         throw new EnergyDataUnavailableException("invalid-home-assistant-payload");
                     }
 
+                    validateResponse?.Invoke(document.RootElement);
                     return document.RootElement.Clone();
                 }
                 catch (JsonException)

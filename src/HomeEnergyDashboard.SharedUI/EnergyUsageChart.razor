@@ -36,7 +36,7 @@
             }
             <li class="energy-export"><span>@DashboardText.Get("EnergyExported", Locale)</span> <strong>@FormatTotal(hours.Sum(hour => hour.ExportedKilowattHours))</strong></li>
         </ul>
-        @if (HasPartialCurrentHour)
+        @if (HasPartialHour)
         {
             <p class="reading-detail">@DashboardText.Get("EnergyTotalsIncludePartialHour", Locale)</p>
         }
@@ -210,8 +210,8 @@
     private decimal BarWidth => SlotWidth * 0.8m;
     private decimal TopValue => Math.Max(0.1m, Hours.Max(hour => hour.ImportedKilowattHours + (hour.SolarUsedKilowattHours ?? 0m)));
     private decimal BottomValue => Hours.Max(hour => hour.ExportedKilowattHours);
-    private bool HasPartialCurrentHour => NowUtc is { } now &&
-        Hours.Any(hour => hour.StartUtc <= now && now < hour.StartUtc.AddHours(1));
+    private bool HasPartialHour => Data?.EnergyTodayObservedThroughUtc is { } observedThrough &&
+        Hours.Any(hour => hour.StartUtc <= observedThrough && observedThrough < hour.StartUtc.AddHours(1));
 
     private int ExpectedCompleteHours(DateTimeOffset now)
     {
@@ -227,8 +227,9 @@
     }
 
     private IReadOnlyList<EnergyUsageHour> CompleteHours(DateTimeOffset now) =>
-        CoverageDayStart is { } start
-            ? Hours.Where(hour => hour.StartUtc >= start && hour.StartUtc.AddHours(1) <= now).ToArray()
+        CoverageDayStart is { } start && Data?.EnergyTodayObservedThroughUtc is { } observedThrough
+            ? Hours.Where(hour => hour.StartUtc >= start &&
+                hour.StartUtc.AddHours(1) <= (observedThrough < now ? observedThrough : now)).ToArray()
             : [];
 
     private IReadOnlyList<DateTimeOffset> MissingCompleteHours

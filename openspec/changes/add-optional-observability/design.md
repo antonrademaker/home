@@ -15,12 +15,7 @@ Current state relevant to the approach:
   - `.dockerignore` denies unlisted `src/` children. A new `src/` project is therefore excluded automatically.
   - New files inside an allowed project must be added to the allowlist, and the reviewed `.dockerignore` hash must be updated.
 - **Toolchain.** The solution targets the .NET 11 SDK (`global.json`). CI runs only the test project.
-- **Cluster.**
-  - The host is a single node with a small allocatable memory budget.
-  - There is no StorageClass and no metrics API.
-  - Traefik and cert-manager are installed; production TLS is still open in TLS-05.
-  - The default Talos network plugin does not enforce NetworkPolicy.
-  - Exact capacity figures are private.
+- **Cluster deployment.** Cluster-specific capabilities, access details, measured capacity and deployment decisions are maintained in private deployment planning. Public artifacts describe only generic prerequisites and placeholder configuration.
 
 ## Goals / Non-Goals
 
@@ -31,7 +26,7 @@ Current state relevant to the approach:
   - In the application: no sensitive attributes are created and an allowlist is applied at export.
   - In the Collector: unexpected attributes are deleted.
 - Provide a local loop (`aspire start`) that shows the same signals the cluster will receive.
-- Use a cluster stack sized for one small node, with every component optional and replaceable behind the Collector.
+- Gate installation on measured capacity and persistent storage; keep components optional and replaceable behind the Collector.
 
 **Non-Goals:**
 
@@ -123,7 +118,7 @@ CI builds the AppHost without running it, so it needs no container runtime.
 
 ### 7. Route all cluster telemetry through one OpenTelemetry Collector Deployment
 
-The Collector is the upstream OpenTelemetry Collector, using the `k8s` distribution, deployed in its own namespace `observability`.
+The Collector is the upstream OpenTelemetry Collector, using the Kubernetes distribution, deployed in a dedicated namespace.
 
 ```text
 apps --OTLP(4317/4318)--> otel-collector
@@ -142,17 +137,17 @@ Every backend now ingests OTLP natively, so no vendor-specific exporters or cont
 - *Alternative: Grafana Alloy.* It is capable, but it is a vendor distribution. The upstream Collector keeps the "open and replaceable" goal.
 - *Alternative: applications push directly to each backend.* That couples every application to the backend choice.
 
-### 8. Use Grafana OSS with single-process Loki, Tempo and Prometheus, all on filesystem storage
+### 8. Use Grafana OSS with single-process Loki, Tempo and Prometheus on persistent storage
 
-| Component | Mode | Retention | PVC (initial) | Memory request / limit (initial) |
-| --- | --- | --- | --- | --- |
-| Collector | Deployment, 1 replica | — | none | 128Mi / 256Mi |
-| Loki | SingleBinary, filesystem, compactor `retention_enabled` | `retention_period: 168h` | 5Gi | 256Mi / 512Mi |
-| Grafana | 1 replica, provisioned data sources and dashboards from ConfigMaps | — | none; emptyDir | 128Mi / 256Mi |
-| Tempo | Monolithic, local backend, compactor `block_retention` | `72h` | 5Gi | 256Mi / 512Mi |
-| Prometheus | Server only, no Alertmanager, Pushgateway or node-exporter in phase 1; `--web.enable-otlp-receiver` | `--storage.tsdb.retention.time=14d`, `--storage.tsdb.retention.size=4GB` | 5Gi | 256Mi / 512Mi |
+| Component | Mode | Retention |
+| --- | --- | --- |
+| Collector | Deployment with bounded queues | — |
+| Loki | SingleBinary, filesystem, compactor `retention_enabled` | `retention_period: 168h` |
+| Grafana | Provisioned data sources and dashboards from configuration | — |
+| Tempo | Monolithic, local backend, compactor `block_retention` | `72h` |
+| Prometheus | OTLP receiver enabled, explicit time and size limits | `14d` and configured size limit |
 
-The initial totals are about 1.0 GiB requested, about 2.0 GiB limit and about 15 GiB of disk. These numbers are placeholders until K8S-09 measurements, and the private plan records the household sizing.
+Each stateful backend uses explicitly sized persistent storage. Resource requests, limits and volume sizes are set only after deployment-specific capacity measurements; these measurements stay in private planning.
 
 Loki uses low-cardinality labels: `service_name`, `k8s_namespace_name`, `k8s_deployment_name` and `severity`. Everything else stays as structured metadata.
 
@@ -160,33 +155,29 @@ Loki uses low-cardinality labels: `service_name`, `k8s_namespace_name`, `k8s_dep
 - *Alternative: kube-prometheus-stack.* It is too heavy for phase 1. Cluster and node metrics can be added later as a separate, scoped task.
 - *Alternative: Elasticsearch or OpenSearch.* These are heavier and use a different licence model.
 
-### 9. Provide storage with local-path-provisioner on a dedicated Talos user volume
+### 9. Provide isolated persistent storage
 
-A Talos machine-config patch creates a user volume, mounted for provisioning, and local-path-provisioner exposes it as a default StorageClass. The volume is separate from the system disk, so a full telemetry disk cannot starve etcd or the kubelet.
-
-- *Alternative: hostPath volumes.* These have no lifecycle or isolation.
-- *Alternative: Longhorn.* It needs system extensions and its replication brings no benefit on one node.
-- *Alternative: NFS from the hypervisor host.* This adds a cross-host dependency and Loki and Prometheus performance risks.
+Use a dedicated persistent volume and provisioner appropriate to the target cluster. Keep telemetry data separate from system and application data so capacity pressure or telemetry loss cannot impair application recovery. Select and size the storage implementation only after reviewing cluster-specific capacity and failure characteristics.
 
 ### 10. Keep access private and choose packaging
 
 | Concern | Approach |
 | --- | --- |
 | Service exposure | Every Service is ClusterIP. |
-| Grafana access | Initially through `kubectl port-forward`. A private Traefik ingress with a cert-manager certificate follows after TLS-05. |
+| Grafana access | Keep the query interface private and authenticated, using the approved ingress boundary or a private operator access method. |
 | Grafana sign-in | Anonymous access is disabled, and the admin credentials come from a private Secret. |
 | Public repository content | `infra/observability/` with `versions.yaml` (pinned charts and images), `*.example.yaml` values containing placeholders, and a README. |
-| Private content | Real values files, the hostname, the Secret and capacity measurements are kept under `.private/hosting/observability/`. |
+| Private content | Real values files, hostnames, Secrets, dashboards and capacity measurements stay in private deployment storage. |
 
 ## Risks / Trade-offs
 
-- **[Memory pressure on one small node]**
+- **[Resource pressure]**
   - Stage the rollout: Collector, Loki and Grafana first.
   - Set explicit requests and limits, plus the `memory_limiter`.
   - Gate installation on measured headroom.
-  - Increase guest memory first if the host has capacity.
+  - Add capacity or reduce the installed scope if headroom is insufficient.
 - **[A full disk stops ingestion]**
-  - Use a separate Talos user volume.
+  - Use isolated persistent storage.
   - Set Prometheus `retention.size` below the PVC size, because compaction can temporarily exceed the size limit.
   - Watch Loki and Tempo volume use in Grafana.
 - **[Future instrumentation leaks household data]**
@@ -195,10 +186,10 @@ A Talos machine-config patch creates a user volume, mounted for provisioning, an
 - **[Aspire SDK lags .NET 11]**
   - Verify compatibility first.
   - Otherwise use the standalone Aspire dashboard container fallback described in decision 6.
-- **[No NetworkPolicy enforcement]**
+- **[Network isolation varies by cluster]**
   - Collector and backends are reachable from any pod in the cluster.
   - Use ClusterIP-only Services and add no write credentials.
-  - Accept this for a single-tenant home cluster, and revisit if a NetworkPolicy-capable network plugin is adopted.
+  - Review network-policy enforcement before installation and document any compensating controls.
 - **[Image grows]**
   - The OpenTelemetry assemblies add a few MB.
   - The privacy gate and SBOM review must cover them before release.
@@ -211,20 +202,19 @@ A Talos machine-config patch creates a user volume, mounted for provisioning, an
 1. **Application, behind the opt-in.** Release a new minor version. With no `OTEL_*` variables set, production behaviour is unchanged, so deploy by digest as usual.
 2. **Local development.** The AppHost lands in the same or a follow-up PR. It has no production impact.
 3. **Cluster preparation.**
-   - Measure headroom for K8S-09, without metrics-server, using `talosctl` statistics and node allocation.
-   - Increase guest memory if needed.
-   - Add the Talos user volume and local-path-provisioner, then verify a test PVC.
+   - Measure available capacity and verify that existing workloads and control-plane services retain a safety margin.
+   - Provide isolated persistent storage and verify it with a disposable test volume.
 4. **Phase A.** Install the Collector, Loki and Grafana. Add the OTLP variables to the private dashboard ConfigMap and restart the deployment. Verify logs in Grafana and run a sentinel check.
 5. **Phase B.** Add Tempo and Prometheus, enable the trace and metric pipelines in the Collector, and provision the dashboard JSON.
 
 **Rollback**
 
-- Remove the `OTEL_*` variables from the dashboard ConfigMap and restart. Export stops, and the application is unaffected.
-- `helm uninstall` the observability releases and delete the namespace.
+- Remove the `OTEL_*` variables from the private dashboard configuration and restart. Export stops, and the application is unaffected.
+- Uninstall the observability releases and remove their namespace.
 - Telemetry PVC data is disposable.
 
 ## Open Questions
 
-- Exact PVC sizes and memory limits, to be decided from measured usage after phase A.
-- Grafana private hostname and certificate timing, which depend on TLS-05.
+- Storage sizes, resource requests and limits, to be decided from private capacity measurements.
+- Private query access and certificate configuration, to be decided with the deployment operator.
 - Whether to add node and cluster metrics, through kubelet/cAdvisor scraping or metrics-server, in a later change.
