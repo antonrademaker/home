@@ -15,7 +15,7 @@ from reviewed_sbom_findings import approved_indexes
 
 
 BASE_EXCEPTION = (
-    "sha256:ce1f2ad9ea10165647431a544f14ba6f49bcf638f7210fa93d09032774d62bc8",
+    "sha256:4fadb485a8cf4009226c0a319bb30c97e1c3bbdb817d142a519a926ab8793538",
     "/usr/share/dotnet/shared/Microsoft.NETCore.App/11.0.1/System.Formats.Tar.dll",
 )
 
