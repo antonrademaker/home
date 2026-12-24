@@ -12,6 +12,9 @@ var dashboard = builder.AddDotnetProject("dashboard",
     .WithHttpEndpoint()
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/health/live")
+    // The excluded launch profile would otherwise leave the app in Production, where
+    // unpublished static web assets (CSS) are not served.
+    .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
     .WithEnvironment("Energy__Mode", useHomeAssistant ? "HomeAssistant" : "Synthetic");
 
 if (useHomeAssistant)
