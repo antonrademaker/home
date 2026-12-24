@@ -63,6 +63,7 @@ src/HomeEnergyDashboard.SharedUI/**
 !src/HomeEnergyDashboard.SharedUI/ReadingDisplayValue.cs
 !src/HomeEnergyDashboard.SharedUI/ReadingOutlook.razor
 !src/HomeEnergyDashboard.SharedUI/SolarForecastPanel.razor
+!src/HomeEnergyDashboard.SharedUI/SvgNumber.cs
 !src/HomeEnergyDashboard.SharedUI/TrendChart.razor
 !src/HomeEnergyDashboard.SharedUI/WeatherForecastAttribution.razor
 !src/HomeEnergyDashboard.SharedUI/_Imports.razor

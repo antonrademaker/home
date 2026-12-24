@@ -255,7 +255,9 @@
     private decimal Y(decimal kilowattHours) =>
         ChartTop + (TopValue - kilowattHours) / (TopValue + BottomValue) * (ChartBottom - ChartTop);
 
-    private static string Format(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private const int CoordinateDigits = 3;
+
+    private static string Format(decimal value) => SvgNumber.Format(value, CoordinateDigits);
     private static string Percent(decimal value) => $"{Format(value)}%";
     private string FormatValue(decimal value) => value.ToString("0.##", CultureInfo.GetCultureInfo(Locale));
     private string FormatTotal(decimal value) => $"{value.ToString("0.0", CultureInfo.GetCultureInfo(Locale))} kWh";
