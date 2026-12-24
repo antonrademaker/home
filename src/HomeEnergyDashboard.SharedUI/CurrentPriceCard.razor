@@ -41,6 +41,34 @@
         <a href="#price-panel-title">@DashboardText.Get("ElectricityPrices", Locale)</a>
     </div>
     </details>
+    @if (Preview is { } preview)
+    {
+        <a class="price-preview" href="#price-panel-title" aria-label="@DashboardText.Get("PricePreviewLabel", Locale)">
+            <svg class="price-preview-chart" viewBox="0 0 @Format(ChartWidth) @Format(ChartHeight)" preserveAspectRatio="none" aria-hidden="true">
+                @foreach (var segment in preview.Segments)
+                {
+                    <path class="price-preview-step" d="@segment.Path" style="stroke: @segment.Color" />
+                }
+                @if (preview.WindowPath is { } windowPath)
+                {
+                    <path class="price-preview-window" d="@windowPath" />
+                }
+            </svg>
+        </a>
+        @if (preview.IsIncomplete || preview.ShowStale)
+        {
+            <p class="outlook-warnings price-preview-warnings">
+                @if (preview.IsIncomplete)
+                {
+                    <span class="outlook-warning">@DashboardText.Get("PricePreviewIncomplete", Locale)</span>
+                }
+                @if (preview.ShowStale)
+                {
+                    <span class="outlook-warning">@DashboardText.Get("Stale", Locale)</span>
+                }
+            </p>
+        }
+    }
     @if (Availability != AreaAvailability.Unavailable && Outlook.CheapestPriceWindow is { } window)
     {
         <ReadingOutlook Label="@DashboardText.Get(Outlook.HasCompletePriceHorizon && Availability == AreaAvailability.Available
@@ -61,7 +89,24 @@
     [Parameter] public decimal ExpensivePriceCutoff { get; set; } = PriceColorScale.DefaultExpensiveCutoff;
     [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
 
-    private EnergyOutlook Outlook => EnergyOutlookBuilder.Build(Data, null, NowUtc);
+    private const decimal ChartWidth = 150m;
+    private const decimal ChartHeight = 40m;
+    private const decimal PlotLeft = 2m;
+    private const decimal PlotWidth = 146m;
+    private const decimal PriceTop = 2m;
+    private const decimal PriceBottom = 26m;
+    private const decimal BracketLine = 36m;
+    private const decimal BracketTick = 31m;
+    private static readonly TimeSpan PreviewDuration = TimeSpan.FromHours(12);
+
+    private EnergyOutlook Outlook { get; set; } = new(null, false, null);
+    private PricePreview? Preview { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        Outlook = EnergyOutlookBuilder.Build(Data, null, NowUtc);
+        Preview = BuildPreview();
+    }
 
     private PriceInterval? CurrentInterval => Data?.Intervals
         .Where(PriceFormatting.IsAvailable)
@@ -89,4 +134,103 @@
     private bool IsStale(PriceInterval interval) =>
         Availability == AreaAvailability.Stale ||
         interval.Availability == MeasurementAvailability.Stale;
+
+    private PricePreview? BuildPreview()
+    {
+        if (Data is null || Availability == AreaAvailability.Unavailable)
+        {
+            return null;
+        }
+
+        var start = NowUtc;
+        var end = start + PreviewDuration;
+        var visible = Data.Intervals
+            .Where(PriceFormatting.IsAvailable)
+            .Where(interval => interval.StartUtc < end && interval.EndUtc > start)
+            .OrderBy(interval => interval.StartUtc)
+            .Select(interval => (Interval: interval, Visible: Clip(interval.StartUtc, interval.EndUtc, start, end)))
+            .Select(item => (
+                item.Interval,
+                item.Visible.Start,
+                item.Visible.End,
+                Value: item.Interval.ValuePerKilowattHour!.Value))
+            .ToArray();
+        if (visible.Length == 0)
+        {
+            return null;
+        }
+
+        var minimum = visible.Min(item => item.Value);
+        var maximum = visible.Max(item => item.Value);
+        decimal Y(decimal value) => maximum == minimum
+            ? (PriceTop + PriceBottom) / 2m
+            : PriceBottom - (value - minimum) / (maximum - minimum) * (PriceBottom - PriceTop);
+
+        var segments = new List<PreviewSegment>(visible.Length);
+        var coveredUntil = start;
+        var covered = TimeSpan.Zero;
+        for (var index = 0; index < visible.Length; index++)
+        {
+            var item = visible[index];
+            var segmentStart = item.Start > coveredUntil ? item.Start : coveredUntil;
+            if (segmentStart >= item.End)
+            {
+                continue;
+            }
+
+            var y = Y(item.Value);
+            var x1 = X(segmentStart, start);
+            var x2 = X(item.End, start);
+            var path = index > 0 && visible[index - 1].End == segmentStart && segments.Count > 0
+                ? $"M{Format(x1)},{Format(Y(visible[index - 1].Value))} L{Format(x1)},{Format(y)} L{Format(x2)},{Format(y)}"
+                : $"M{Format(x1)},{Format(y)} L{Format(x2)},{Format(y)}";
+            segments.Add(new(path, PriceColorScale.ColorForPrice(item.Value, ExpensivePriceCutoff)));
+            covered += item.End - segmentStart;
+            coveredUntil = item.End;
+        }
+
+        var showStale = (Availability == AreaAvailability.Stale ||
+                         visible.Any(item => item.Interval.Availability == MeasurementAvailability.Stale)) &&
+                        (CurrentInterval is not { } current || !IsStale(current));
+        return new PricePreview(segments, WindowPath(start, end), covered < PreviewDuration, showStale);
+    }
+
+    private string? WindowPath(DateTimeOffset start, DateTimeOffset end)
+    {
+        if (Outlook.CheapestPriceWindow is not { } window)
+        {
+            return null;
+        }
+
+        var (visibleStart, visibleEnd) = Clip(window.StartUtc, window.EndUtc, start, end);
+        if (visibleEnd <= visibleStart)
+        {
+            return null;
+        }
+
+        var x1 = Format(X(visibleStart, start));
+        var x2 = Format(X(visibleEnd, start));
+        var line = $"M{x1},{Format(BracketLine)} L{x2},{Format(BracketLine)}";
+        var startTick = window.StartUtc >= start ? $" M{x1},{Format(BracketTick)} L{x1},{Format(BracketLine)}" : string.Empty;
+        var endTick = window.EndUtc <= end ? $" M{x2},{Format(BracketTick)} L{x2},{Format(BracketLine)}" : string.Empty;
+        return line + startTick + endTick;
+    }
+
+    private static (DateTimeOffset Start, DateTimeOffset End) Clip(
+        DateTimeOffset itemStart, DateTimeOffset itemEnd, DateTimeOffset start, DateTimeOffset end) =>
+        (itemStart > start ? itemStart : start, itemEnd < end ? itemEnd : end);
+
+    private static decimal X(DateTimeOffset timestamp, DateTimeOffset start) =>
+        PlotLeft + (decimal)((timestamp - start).Ticks) / PreviewDuration.Ticks * PlotWidth;
+
+    private static string Format(decimal value) =>
+        decimal.Round(value, 3).ToString("0.###", CultureInfo.InvariantCulture);
+
+    private sealed record PreviewSegment(string Path, string Color);
+
+    private sealed record PricePreview(
+        IReadOnlyList<PreviewSegment> Segments,
+        string? WindowPath,
+        bool IsIncomplete,
+        bool ShowStale);
 }

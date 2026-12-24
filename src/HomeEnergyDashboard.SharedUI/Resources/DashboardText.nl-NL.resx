@@ -115,6 +115,8 @@
   <data name="CheapestTwoHourWindow" xml:space="preserve"><value>Goedkoopste 2 uur</value></data>
   <data name="CheapestKnownTwoHourWindow" xml:space="preserve"><value>Goedkoopste bekende 2 uur</value></data>
   <data name="PriceHorizonIncomplete" xml:space="preserve"><value>Prijzen 24 uur onvolledig</value></data>
+  <data name="PricePreviewIncomplete" xml:space="preserve"><value>Prijzen 12 uur onvolledig</value></data>
+  <data name="PricePreviewLabel" xml:space="preserve"><value>Prijzen komende 12 uur; toon elektriciteitsprijzen</value></data>
   <data name="SolarForecastPeak" xml:space="preserve"><value>Verwachte piek</value></data>
   <data name="SolarForecastIncomplete" xml:space="preserve"><value>Verwachting onvolledig</value></data>
   <data name="NextPrice" xml:space="preserve"><value>Eerstvolgende gepubliceerde prijs</value></data>

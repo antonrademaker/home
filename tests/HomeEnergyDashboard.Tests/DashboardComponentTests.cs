@@ -899,14 +899,151 @@ public sealed class DashboardComponentTests
         Assert.Contains("02:00 +01:00", visibleText);
     }
 
+    [Fact]
+    public async Task Current_price_preview_draws_stepped_rates_and_leaves_unknown_spans_blank()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var html = await RenderPriceCardAsync(now,
+            Price(now.AddHours(-1), now.AddHours(1), 0.3m),
+            Price(now.AddHours(1), now.AddHours(1.5), 0.1m),
+            Price(now.AddHours(1.5), now.AddHours(3), -0.1m),
+            Price(now.AddHours(4), now.AddHours(13), 0m));
+
+        Assert.Equal(
+            [
+                ("M2,2 L14.167,2", "#efc84a"),
+                ("M14.167,2 L14.167,14 L20.25,14", "#42c699"),
+                ("M20.25,14 L20.25,26 L38.5,26", "#58a6ff"),
+                ("M50.667,20 L148,20", "#53c77a")
+            ],
+            PreviewSteps(html));
+        Assert.Contains("Prijzen 12 uur onvolledig", html);
+    }
+
+    [Fact]
+    public async Task Current_price_preview_centres_a_flat_series_without_an_incomplete_notice()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var html = await RenderPriceCardAsync(now, Price(now.AddHours(-1), now.AddHours(13), 0.2m));
+
+        Assert.Equal([("M2,14 L148,14", "#31c4b8")], PreviewSteps(html));
+        Assert.DoesNotContain("Prijzen 12 uur onvolledig", html);
+    }
+
+    [Theory]
+    [InlineData(3, "M38.5,36 L62.833,36 M38.5,31 L38.5,36 M62.833,31 L62.833,36", "13:00–15:00")]
+    [InlineData(11, "M135.833,36 L148,36 M135.833,31 L135.833,36", "21:00–23:00")]
+    [InlineData(20, null, "06:00–08:00")]
+    public async Task Current_price_preview_brackets_the_visible_part_of_the_footer_window(
+        int cheapestHour, string? expectedPath, string footerRange)
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var intervals = Enumerable.Range(0, 24)
+            .Select(hour => Price(now.AddHours(hour), now.AddHours(hour + 1),
+                hour == cheapestHour || hour == cheapestHour + 1 ? 0.1m : 0.5m))
+            .ToArray();
+
+        var html = await RenderPriceCardAsync(now, intervals);
+
+        var bracket = System.Text.RegularExpressions.Regex.Match(html, "class=\"price-preview-window\" d=\"([^\"]+)\"");
+        Assert.Equal(expectedPath, bracket.Success ? bracket.Groups[1].Value : null);
+        Assert.Contains(footerRange, html);
+    }
+
+    [Fact]
+    public async Task Current_price_preview_omits_the_bracket_when_no_two_hour_window_exists()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var html = await RenderPriceCardAsync(now, Price(now.AddHours(-1), now.AddHours(1), 0.2m));
+
+        Assert.Contains("class=\"price-preview-step\"", html);
+        Assert.DoesNotContain("price-preview-window", html);
+        Assert.DoesNotContain("reading-outlook", html);
+    }
+
+    [Fact]
+    public async Task Current_price_preview_shows_future_rates_when_the_current_rate_is_unavailable()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var missingCurrent = Price(now.AddHours(-1), now.AddHours(1), null, MeasurementAvailability.Unavailable);
+        var html = await RenderPriceCardAsync(now, missingCurrent, Price(now.AddHours(1), now.AddHours(3), 0.2m));
+
+        Assert.Contains("<p class=\"reading-value unavailable\">Niet beschikbaar</p>", html);
+        Assert.Equal([("M14.167,14 L38.5,14", "#31c4b8")], PreviewSteps(html));
+        Assert.Contains("Prijzen 12 uur onvolledig", html);
+    }
+
+    [Fact]
+    public async Task Current_price_preview_labels_stale_future_rates_without_duplicating_a_stale_current_rate()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var staleFuture = Price(now.AddHours(1), now.AddHours(13), 0.2m, MeasurementAvailability.Stale);
+
+        var freshCurrent = await RenderPriceCardAsync(now, Price(now.AddHours(-1), now.AddHours(1), 0.2m), staleFuture);
+        var staleCurrent = await RenderPriceCardAsync(now,
+            Price(now.AddHours(-1), now.AddHours(1), 0.2m, MeasurementAvailability.Stale),
+            staleFuture);
+
+        Assert.DoesNotContain("<p class=\"reading-detail\">Verouderd</p>", freshCurrent);
+        Assert.Contains("price-preview-warnings\"><span class=\"outlook-warning\">Verouderd</span>", freshCurrent);
+        Assert.Contains("<p class=\"reading-detail\">Verouderd</p>", staleCurrent);
+        Assert.DoesNotContain("price-preview-warnings", staleCurrent);
+    }
+
+    [Fact]
+    public async Task Current_price_preview_links_to_the_price_chart_outside_the_details_control()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var prices = new PriceAreaData([Price(now.AddHours(-1), now.AddHours(13), 0.2m)], now.AddHours(24), now.AddHours(13));
+        var snapshot = new DashboardSnapshot(
+            new(prices, AreaAvailability.Available, now),
+            new(null, AreaAvailability.Unavailable, null),
+            new(null, AreaAvailability.Unavailable, null),
+            new(null, AreaAvailability.Unavailable, null));
+
+        var html = await RenderAsync<DashboardView>(new Dictionary<string, object?>
+        {
+            [nameof(DashboardView.Snapshot)] = snapshot,
+            [nameof(DashboardView.NowUtc)] = now,
+            [nameof(DashboardView.Locale)] = "en-US"
+        });
+
+        var cardStart = html.IndexOf("<article class=\"reading-card current-price-card\"", StringComparison.Ordinal);
+        var card = html[cardStart..html.IndexOf("</article>", cardStart, StringComparison.Ordinal)];
+        var link = "<a class=\"price-preview\" href=\"#price-panel-title\" aria-label=\"Prices for the next 12 hours; show electricity prices\">";
+        Assert.Contains(link, card);
+        Assert.True(card.IndexOf("</details>", StringComparison.Ordinal) < card.IndexOf(link, StringComparison.Ordinal));
+        Assert.Contains("<h2 id=\"price-panel-title\">", html);
+    }
+
+    private static Task<string> RenderPriceCardAsync(DateTimeOffset now, params PriceInterval[] intervals) =>
+        RenderAsync<CurrentPriceCard>(new Dictionary<string, object?>
+        {
+            [nameof(CurrentPriceCard.Data)] = new PriceAreaData(intervals, now.AddHours(24), intervals.Max(interval => interval.EndUtc)),
+            [nameof(CurrentPriceCard.Availability)] = AreaAvailability.Available,
+            [nameof(CurrentPriceCard.NowUtc)] = now,
+            [nameof(CurrentPriceCard.DisplayTimeZone)] = TimeZoneInfo.Utc,
+            [nameof(CurrentPriceCard.Locale)] = "nl-NL"
+        });
+
+    private static (string Path, string Color)[] PreviewSteps(string html) =>
+        System.Text.RegularExpressions.Regex.Matches(html,
+                "class=\"price-preview-step\" d=\"([^\"]+)\" style=\"stroke: ([^\"]+)\"")
+            .Select(match => (match.Groups[1].Value, match.Groups[2].Value))
+            .ToArray();
+
     private static PriceInterval Price(DateTimeOffset start, DateTimeOffset end, decimal value) =>
+        Price(start, end, value, MeasurementAvailability.Available);
+
+    private static PriceInterval Price(
+        DateTimeOffset start, DateTimeOffset end, decimal? value, MeasurementAvailability availability) =>
         new(
             start,
             end,
             value,
             "USD",
             PricingBasis.Wholesale,
-            MeasurementAvailability.Available,
+            availability,
             "synthetic",
             start,
             start);
@@ -1145,9 +1282,10 @@ public sealed class DashboardComponentTests
             [nameof(DashboardView.NowUtc)] = now
         });
 
+        var gridHtml = html[..html.IndexOf("current-price-card", StringComparison.Ordinal)];
         foreach (var color in new[] { "#f28c28", "#53c77a", "#efc84a", "#ef6b63", "var(--muted)" })
         {
-            Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html,
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(gridHtml,
                 System.Text.RegularExpressions.Regex.Escape($"style=\"stroke: {color}\"")).Count);
         }
 

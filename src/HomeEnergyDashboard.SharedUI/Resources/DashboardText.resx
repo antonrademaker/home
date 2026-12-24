@@ -115,6 +115,8 @@
   <data name="CheapestTwoHourWindow" xml:space="preserve"><value>Cheapest 2h</value></data>
   <data name="CheapestKnownTwoHourWindow" xml:space="preserve"><value>Cheapest known 2h</value></data>
   <data name="PriceHorizonIncomplete" xml:space="preserve"><value>24h prices incomplete</value></data>
+  <data name="PricePreviewIncomplete" xml:space="preserve"><value>12h prices incomplete</value></data>
+  <data name="PricePreviewLabel" xml:space="preserve"><value>Prices for the next 12 hours; show electricity prices</value></data>
   <data name="SolarForecastPeak" xml:space="preserve"><value>Forecast peak</value></data>
   <data name="SolarForecastIncomplete" xml:space="preserve"><value>Forecast incomplete</value></data>
   <data name="NextPrice" xml:space="preserve"><value>Next published price</value></data>
