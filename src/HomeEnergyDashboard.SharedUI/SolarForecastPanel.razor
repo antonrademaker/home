@@ -232,7 +232,10 @@
     private string Text(string key) => DashboardText.Get(key, Locale);
     private string Energy(decimal? value) => value?.ToString("N2", Culture) ?? Text("Unavailable");
     private string SignedEnergy(decimal? value) => value?.ToString("+0.00;-0.00;0.00", Culture) ?? Text("Unavailable");
-    private static string Coordinate(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private const int CoordinateDigits = 2;
+
+    private static string Coordinate(decimal value) => SvgNumber.Format(value, CoordinateDigits);
     private static decimal Y(decimal value, decimal maximum) => 246m - value / maximum * 214m;
 
     private string Time(DateTimeOffset utc)

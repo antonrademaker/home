@@ -1,4 +1,3 @@
-using System.Globalization;
 using HomeEnergyDashboard.Core.Contracts;
 
 namespace HomeEnergyDashboard.SharedUI;
@@ -92,7 +91,9 @@ internal sealed record HistoryStroke(string Path, string? Color = null)
         return commandsByColor.Select(entry => new HistoryStroke(string.Join(' ', entry.Value), entry.Key)).ToArray();
     }
 
+    private const int CoordinateDigits = 2;
+
     private static decimal Interpolate(decimal from, decimal to, decimal fraction) => from + (to - from) * fraction;
     private static string Point(decimal x, decimal y) => $"{Number(x)},{Number(y)}";
-    private static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    private static string Number(decimal value) => SvgNumber.Format(value, CoordinateDigits);
 }

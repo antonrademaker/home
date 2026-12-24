@@ -90,6 +90,7 @@
     [Parameter] public TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Utc;
 
     private const decimal ChartWidth = 150m;
+    private const int CoordinateDigits = 3;
     private const decimal ChartHeight = 40m;
     private const decimal PlotLeft = 2m;
     private const decimal PlotWidth = 146m;
@@ -223,8 +224,7 @@
     private static decimal X(DateTimeOffset timestamp, DateTimeOffset start) =>
         PlotLeft + (decimal)((timestamp - start).Ticks) / PreviewDuration.Ticks * PlotWidth;
 
-    private static string Format(decimal value) =>
-        decimal.Round(value, 3).ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Format(decimal value) => SvgNumber.Format(value, CoordinateDigits);
 
     private sealed record PreviewSegment(string Path, string Color);
 
