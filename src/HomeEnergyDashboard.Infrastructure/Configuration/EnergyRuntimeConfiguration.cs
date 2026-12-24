@@ -177,7 +177,7 @@ public sealed partial class EnergyRuntimeConfiguration(IConfiguration configurat
     };
 
     [GeneratedRegex("^[a-z0-9_]+\\.[a-z0-9_]+$", RegexOptions.CultureInvariant)]
-    private static partial Regex EntityIdPattern();
+    internal static partial Regex EntityIdPattern();
 }
 
 public enum SyntheticScenario

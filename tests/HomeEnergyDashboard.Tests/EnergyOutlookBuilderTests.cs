@@ -54,6 +54,36 @@ public sealed class EnergyOutlookBuilderTests
     }
 
     [Fact]
+    public void Cheapest_window_search_includes_starts_where_either_window_edge_meets_a_price_boundary()
+    {
+        var boundary = Now.AddHours(3);
+        var prices = Series(
+            Interval(Now, boundary, 0.5m),
+            Interval(boundary, boundary.AddHours(1), 0.1m),
+            Interval(boundary.AddHours(1), Now.AddHours(24), 0.5m));
+
+        var outlook = EnergyOutlookBuilder.Build(prices, [], Now);
+
+        Assert.Equal(boundary.AddHours(-1), outlook.CheapestPriceWindow?.StartUtc);
+        Assert.Equal(0.3m, outlook.CheapestPriceWindow?.AveragePricePerKilowattHour);
+    }
+
+    [Fact]
+    public void Cheapest_window_search_includes_the_latest_start_in_the_horizon()
+    {
+        var horizonEnd = Now.AddHours(24);
+        var latestStart = horizonEnd.AddHours(-2);
+        var prices = Series(
+            Interval(Now, latestStart.AddHours(1.5), 0.5m),
+            Interval(latestStart.AddHours(1.5), horizonEnd, 0.1m));
+
+        var outlook = EnergyOutlookBuilder.Build(prices, [], Now);
+
+        Assert.Equal(latestStart, outlook.CheapestPriceWindow?.StartUtc);
+        Assert.Equal(horizonEnd, outlook.CheapestPriceWindow?.EndUtc);
+    }
+
+    [Fact]
     public void Two_hour_window_does_not_bridge_gaps_or_mix_currency_and_pricing_basis()
     {
         var gap = Series(

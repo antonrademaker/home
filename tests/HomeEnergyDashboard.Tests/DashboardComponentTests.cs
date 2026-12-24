@@ -1356,15 +1356,39 @@ public sealed class DashboardComponentTests
             [nameof(EnergyUsageChart.Data)] = EnergyChartGrid(
                 new EnergyUsageHour(dayStart.AddHours(7), 0.4m, 0m, null),
                 new EnergyUsageHour(dayStart.AddHours(8), 0.5m, 0m, null),
-                new EnergyUsageHour(dayStart.AddHours(9), 0.2m, 0m, null)),
+                new EnergyUsageHour(dayStart.AddHours(9), 0.2m, 0m, null)) with
+                {
+                    EnergyTodayObservedThroughUtc = now
+                },
             [nameof(EnergyUsageChart.NowUtc)] = now,
             [nameof(EnergyUsageChart.Locale)] = "en-US"
         }));
 
         Assert.Contains("2 of 9 completed hours have complete grid-meter data", html);
         Assert.Contains("Last complete hour: 08:00-09:00", html);
-        Assert.Contains("Today's totals include the current, incomplete hour", html);
+        Assert.Contains("Today's totals include an incomplete hour", html);
         Assert.Equal(7, System.Text.RegularExpressions.Regex.Matches(html, "class=\"energy-bar-gap\"").Count);
+    }
+
+    [Fact]
+    public async Task Energy_chart_does_not_count_a_cached_partial_hour_as_complete_after_time_advances()
+    {
+        var dayStart = new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero);
+        var fetchedAt = dayStart.AddHours(9).AddMinutes(30);
+        var html = WebUtility.HtmlDecode(await RenderAsync<EnergyUsageChart>(new Dictionary<string, object?>
+        {
+            [nameof(EnergyUsageChart.Data)] = EnergyChartGrid(
+                new EnergyUsageHour(dayStart.AddHours(9), 0.2m, 0m, null)) with
+                {
+                    EnergyTodayObservedThroughUtc = fetchedAt
+                },
+            [nameof(EnergyUsageChart.NowUtc)] = dayStart.AddHours(10),
+            [nameof(EnergyUsageChart.Locale)] = "en-US"
+        }));
+
+        Assert.Contains("0 of 10 completed hours have complete grid-meter data", html);
+        Assert.Contains("No complete hour yet", html);
+        Assert.Contains("Today's totals include an incomplete hour", html);
     }
 
     [Fact]
@@ -1454,6 +1478,7 @@ public sealed class DashboardComponentTests
             Measurement(EnergyRole.GridExportPower, 0m, MeasurementUnit.Watt, hours[0].StartUtc))
         {
             EnergyTodayConfigured = true,
+            EnergyTodayObservedThroughUtc = hours[^1].StartUtc.AddHours(1),
             EnergyToday = hours
         };
 

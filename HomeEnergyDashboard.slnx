@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/HomeEnergyDashboard.AppHost/HomeEnergyDashboard.AppHost.csproj" />
     <Project Path="src/HomeEnergyDashboard.Core/HomeEnergyDashboard.Core.csproj" />
     <Project Path="src/HomeEnergyDashboard.Infrastructure/HomeEnergyDashboard.Infrastructure.csproj" />
     <Project Path="src/HomeEnergyDashboard.SharedUI/HomeEnergyDashboard.SharedUI.csproj" />

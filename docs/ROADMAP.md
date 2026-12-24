@@ -22,7 +22,7 @@ Check off a task only after its acceptance criteria are verified. Add a commit o
 - [x] **APP-09 — Test meaningful behavior.** Cover units, tariff intervals, daylight-saving boundaries, unavailable versus zero, stale data, and credential exclusion from browser assets/responses. Evidence: 45 passing Release tests.
 - [ ] **APP-10 — Verify mobile usability.** Test Safari, narrow screens, touch interactions, chart readability, and error/loading states. Include two-column price summaries, compact chart margins/bars, current-hour solar scrolling, and line-only history for the last hour of solar/net power as specified in APP-14; physical Safari validation remains required.
 - [ ] **APP-13 — Extend current readings and touch details.** Label the latest-reading overview; make solar/grid/price cards expandable on touch and keyboard, distinguish grid import/export, and use direction-appropriate price colours as specified in APP-15 without implying household consumption or total export earnings. Add privately mapped vehicle range/climate activity, a 24-hour battery graph, outside temperature/rain trends, and read-only cooling advice. Keep failures isolated, synthetic mode working. Verify tests and desktop/mobile preview before completion.
-- [x] **APP-14 — Show the last hour of power history.** Replace the last-15-measurements limit in solar and net-power histories with a rolling 60-minute window and update labels to "Laatste uur". Show each one-minute bucket as the time-weighted average power, holding each recorded value until the next change (seeded by the state at the window start) and averaging the running minute up to now; unknown or unavailable periods are excluded, and minutes without any known value show 0 W. This does not change current-reading availability indicators. Evidence: `HomeAssistantEntityClientTests`, `DashboardComponentTests`, and synthetic desktop and 375 px Chromium previews.
+- [x] **APP-14 — Show the last hour of power history.** Replace the last-15-measurements limit in solar and net-power histories with a rolling 60-minute window and update labels to "Laatste uur". Show each one-minute bucket as the time-weighted average power, holding each recorded value until the next change (seeded by the state at the window start) and averaging the running minute up to now; unknown or unavailable periods are excluded, and minutes without any known value remain gaps. This does not change current-reading availability indicators. Evidence: `HomeAssistantEntityClientTests`, `DashboardComponentTests`, and synthetic desktop and 375 px Chromium previews.
 - [ ] **DATA-13 — Verify grid export against solar production.** Investigate cases where reported grid export exceeds reported solar power. Check entity roles, units, import/export sign conventions, timestamp alignment, freshness, and any derived calculations. Account for legitimate non-solar export sources such as battery discharge; do not clamp export to solar production to hide discrepancies. Correct confirmed mapping/calculation defects and cover them with synthetic regression tests, including mismatched timestamps and legitimate export above solar production. Progress: read-only Recorder analysis attributed brief excesses to sampling skew between separately updated sensors; an optional native `GridNetPower` mapping now replaces import/export alignment, and power-flow details no longer infer household use. Remaining: verify with the net sensor mapped in a real deployment.
 - [x] **APP-15 — Colour grid export by its compensation rate.** When power flows to the grid, colour the grid-power value and history using the applicable export compensation rather than the electricity purchase price; retain purchase-price colouring for import. Use privately supplied runtime tariff settings and a neutral unavailable state when export compensation is unknown. Evidence: `DashboardComponentTests`, `SyntheticEnergyDataSourceTests`, and synthetic desktop and 375 px Chromium previews.
 - [x] **APP-16 — Distinguish exported energy with blue.** Change the "Teruggeleverd" series in the daily energy chart from green to a shade of blue clearly distinct from "Zon direct gebruikt" and cheap grid-import price colours. Keep bars, legend, and selected-interval details consistent. Evidence: `DashboardComponentTests` and synthetic desktop and 375 px Chromium checks of the chart and hour selection.
@@ -68,6 +68,26 @@ Acceptance: a reproducible deployment supports trusted HTTPS and the intended pr
 - [ ] **OPS-08 — Review release contents.** Inspect intended public source/history, fixtures, logs, images, and CI output for personal information before publication.
 
 Acceptance: release is reproducible and recoverable, with documented maintenance and tested failure handling.
+
+## Observability
+
+Optional and staged; design and tasks in [`add-optional-observability`](../openspec/changes/add-optional-observability/).
+
+- [x] **OBS-01 — Emit optional application telemetry.** Export OpenTelemetry logs, traces, and metrics only when `OTEL_EXPORTER_OTLP_ENDPOINT` is supplied at runtime; otherwise behave as today. Instrument polling and Home Assistant reads with low-cardinality labels. Allow sanitized dashboard and Home Assistant URLs (including approved entity paths) only in internal log bodies; exclude credentials, URL user-info, queries and fragments, payloads, and readings from all exported signals. Keep the dashboard unaffected by telemetry failures and test the export boundary with synthetic sentinels.
+- [x] **OBS-02 — Provide a local Aspire environment.** A development-only AppHost runs the dashboard in synthetic mode with the Aspire dashboard; real data only through local user secrets. Keep it out of the image build context.
+- [ ] **OBS-03 — Prepare cluster storage and capacity.** Measure headroom, provide persistent storage on a dedicated volume, and document a disk and memory budget before installing telemetry backends.
+- [ ] **OBS-04 — Install collector, logs, and query UI.** OpenTelemetry Collector with bounded queues and attribute deletion, Loki with explicit retention, and authenticated private Grafana. Public manifests contain placeholders only.
+- [ ] **OBS-05 — Add traces, metrics, and dashboards.** Tempo and Prometheus with explicit retention and size limits, a provisioned dashboard, and verified failure and recovery behaviour. Telemetry history is disposable.
+
+Application OTLP export and failure isolation have been verified with synthetic
+data, including inspection of logs, traces, and metrics sent to a loopback
+receiver. The synthetic Aspire flow was verified locally and the AppHost
+build passed in [CI](https://github.com/antonrademaker/home/actions/runs/49168432261).
+The [candidate rehearsal](https://github.com/antonrademaker/home/actions/runs/49168754422)
+passed the image privacy gate without publication. The accepted SPDX SBOM
+includes the OpenTelemetry components and excludes the development AppHost.
+The accepted image passed cold start and restart with all five synthetic
+sources healthy and OTLP disabled. Cluster milestones remain open.
 
 ## Open implementation choices
 

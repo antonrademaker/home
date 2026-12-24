@@ -349,6 +349,63 @@ The trigger-based sensor restores its state/attributes on HA restart and keeps a
 
 Historical accuracy compares the fixed forecast's daily total with a complete local day's actual energy. Positive differences mean more generation than predicted; percentage differences are relative to the forecast and omitted when its total is zero. Mean absolute daily error and signed bias use only complete actual days. The current day's hourly graph separately labels the latest forecast and fixed baseline. No historical forecast is backfilled from a later revision, and forecasts retrieved from HA do not claim a provider generation timestamp when one is not supplied. Collect several weeks of evidence before manually adjusting panel capacity, orientation, tilt, inverter limits or shading; no automatic calibration is applied.
 
+## Optional telemetry
+
+The dashboard keeps console logging and does not send telemetry unless
+`OTEL_EXPORTER_OTLP_ENDPOINT` is configured at runtime. For example, add these
+non-secret settings to a **private** runtime ConfigMap and restart the app:
+
+```yaml
+OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4318
+OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+OTEL_SERVICE_NAME: home-energy-dashboard
+```
+
+Use a trusted internal receiver only. `http/protobuf` is the default; `grpc`
+is also supported. If the receiver requires authorization headers, supply
+`OTEL_EXPORTER_OTLP_HEADERS` from a Kubernetes Secret, not a ConfigMap.
+Remove the endpoint and restart to stop exporting. An unreachable receiver
+does not change application or data-source health.
+
+Telemetry includes poll outcomes, duration and last-success age, reviewed
+request and upstream spans, and .NET runtime metrics. Only reviewed internal
+log bodies can include sanitized dashboard and Home Assistant URLs. Those
+bodies can retain household hosts and Home Assistant entity IDs, so keep
+access and retention private. URL user-info, queries, fragments, credentials,
+provider payloads, and household readings are not exported. The app does not
+forward raw framework logs to OTLP.
+
+### Local Aspire workflow
+
+Use the repository's .NET 11 SDK and the [Aspire CLI](https://aspire.dev/get-started/install-cli/)
+17.0.2 or later. No container runtime, Home Assistant connection, or secrets
+are needed for the synthetic run. Stop any standalone run of the Web project
+first so it does not lock the build output.
+
+```sh
+aspire start
+aspire wait dashboard
+aspire otel logs dashboard
+aspire otel traces dashboard
+```
+
+Open the local Aspire dashboard URL printed by `aspire start`. Under **Metrics**,
+the `HomeEnergyDashboard` meter exposes poll count, duration, and data age.
+Local telemetry is disposable; `aspire stop` shuts down the environment.
+
+To opt into real data, configure the [AppHost](src/HomeEnergyDashboard.AppHost/)
+user secrets with the `Energy` settings described in [Runtime configuration](#runtime-configuration).
+Use the IDE's **Manage User Secrets** command, not tracked files. In particular,
+set `Energy:HomeAssistant:BaseUrl` and `Energy:HomeAssistant:Token`; the AppHost
+passes them as secret parameters. Keep the real-data dashboard and its
+telemetry private. Restart without the flag below to return to synthetic mode.
+
+```sh
+aspire start -- --Local:UseHomeAssistant=true
+```
+
+The AppHost and local Aspire state are not inputs to the application image.
+
 ## Deployment boundary
 
 The application serves HTTP inside the cluster; terminate TLS at the ingress. Interactive Server rendering requires WebSocket support through the ingress. Keep runtime configuration and credentials outside the image, and publish an image only after the repository's image privacy gate has passed.

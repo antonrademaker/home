@@ -40,6 +40,7 @@ src/HomeEnergyDashboard.Infrastructure/Data/**
 !src/HomeEnergyDashboard.Infrastructure/Data/DashboardQueryService.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/EnergyDataUnavailableException.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/EnergyPollingService.cs
+!src/HomeEnergyDashboard.Infrastructure/Data/EnergyTelemetry.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEnergyDataSource.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantDashboardReadings.cs
 !src/HomeEnergyDashboard.Infrastructure/Data/HomeAssistantEnergyUsage.cs
@@ -77,6 +78,7 @@ src/HomeEnergyDashboard.SharedUI/wwwroot/**
 !src/HomeEnergyDashboard.Web/
 src/HomeEnergyDashboard.Web/**
 !src/HomeEnergyDashboard.Web/HomeEnergyDashboard.Web.csproj
+!src/HomeEnergyDashboard.Web/DashboardTelemetry.cs
 !src/HomeEnergyDashboard.Web/Program.cs
 !src/HomeEnergyDashboard.Web/appsettings.json
 !src/HomeEnergyDashboard.Web/Components/

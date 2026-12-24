@@ -22,11 +22,12 @@ public sealed partial class HomeAssistantEnergyDataSource
         {
             EnergyTodayConfigured = true,
             EnergyTodayUnavailable = hours is null,
-            EnergyToday = hours ?? []
+            EnergyTodayObservedThroughUtc = hours?.RetrievedAtUtc,
+            EnergyToday = hours?.Hours ?? []
         };
     }
 
-    private async Task<IReadOnlyList<EnergyUsageHour>?> ReadEnergyTodayAsync(
+    private async Task<EnergyUsageCache?> ReadEnergyTodayAsync(
         EnergyRuntimeOptions options, CancellationToken cancellationToken)
     {
         try
@@ -51,7 +52,7 @@ public sealed partial class HomeAssistantEnergyDataSource
             if (_energyUsage is { } cached && cached.Configuration == settings &&
                 now >= cached.RetrievedAtUtc && now - cached.RetrievedAtUtc < TimeSpan.FromMinutes(5))
             {
-                return cached.Hours;
+                return cached;
             }
 
             var ids = imports.Concat(exports).Append(solarId).OfType<string>().Distinct().ToArray();
@@ -79,7 +80,7 @@ public sealed partial class HomeAssistantEnergyDataSource
                     solar is not null && solar.TryGetValue(hour, out var solarHour) ? solarHour : null))
                 .ToArray();
             _energyUsage = new EnergyUsageCache(settings, now, hours);
-            return hours;
+            return _energyUsage;
         }
         catch (EnergyDataUnavailableException exception)
         {
