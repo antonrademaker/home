@@ -11,6 +11,7 @@
     --muted: #9db0ac;
     --accent: #76d6bc;
     --highlight: #b6e783;
+    --cheapest: var(--highlight);
     --warning: #f0bf79;
     --generation: #58a6ff;
 }
@@ -118,6 +119,10 @@ h3 {
 
 .outlook-kind span {
     margin-left: .25rem;
+}
+
+.outlook-kind .outlook-cheapest {
+    color: var(--cheapest);
 }
 
 .outlook-time {
@@ -413,7 +418,7 @@ h3 {
 }
 
 .price-preview-chart .price-preview-window {
-    stroke: #e8f0ed;
+    stroke: var(--cheapest);
     stroke-width: 1.5;
 }
 
