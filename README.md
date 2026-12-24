@@ -378,7 +378,7 @@ forward raw framework logs to OTLP.
 ### Local Aspire workflow
 
 Use the repository's .NET 11 SDK and the [Aspire CLI](https://aspire.dev/get-started/install-cli/)
-17.0.1 or later. No container runtime, Home Assistant connection, or secrets
+17.0.2 or later. No container runtime, Home Assistant connection, or secrets
 are needed for the synthetic run. Stop any standalone run of the Web project
 first so it does not lock the build output.
 
