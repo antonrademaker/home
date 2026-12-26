@@ -218,10 +218,12 @@ scanner baseline, and builds and inspects a candidate without publishing or
 uploading it.
 
 Use **Run workflow** (`workflow_dispatch`) for a candidate-only rehearsal from
-the selected branch. It runs the same validation, build, and privacy gate and
-uploads the accepted archive and evidence, but cannot publish—even if the
-public-release setting is enabled. Only a version-tag push can make the
-publication job eligible.
+the selected branch. It runs the same validation, build, and privacy gate but
+cannot publish—even if the public-release setting is enabled. Select
+**upload_candidate** to keep the accepted archive and evidence as a one-day
+artifact for a publication rehearsal; otherwise nothing is uploaded, which
+avoids Actions storage. Tag pushes upload the candidate only when publication
+is enabled. Only a version-tag push can make the publication job eligible.
 
 Publication requires the repository Actions variable `PUBLIC_RELEASES_ENABLED`
 to be `true`; set it to any other value to stop tag pushes from publishing. The
