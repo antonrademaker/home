@@ -51,7 +51,7 @@ Acceptance: CI publishes a traceable, inspected image containing generic code an
 - [x] **K8S-05 — Document administration.** Use `talosctl` and `kubectl`; protect administrative credentials and restrict management endpoints to the intended network. Evidence: private credential ACLs, explicit contexts, unauthenticated API rejection, and IPv6 probe. See `infra/talos/README.md`.
 - [x] **K8S-06 — Establish ingress.** Select a maintained ingress controller and document explicit private-address exposure; do not assume a LoadBalancer Service automatically receives an address. Evidence: pinned MetalLB layer-2 and Traefik configuration under `infra/talos`, synthetic ingress response, and excluded-source probe.
 - [x] **K8S-08 — Provide application manifests.** Namespace, ConfigMap schema/example, Secret references, Deployment, ClusterIP Service, and Ingress with placeholders. Include probes and appropriate container security settings.
-- [ ] **K8S-09 — Measure resource budgets.** Set requests/limits from application measurements while preserving node/control-plane capacity.
+- [x] **K8S-09 — Measure resource budgets.** Set requests/limits from application measurements while preserving node/control-plane capacity. Verified from platform container statistics: the dashboard and each telemetry component run below their memory requests, and total node requests stay under half of allocatable CPU and memory.
 - [ ] **K8S-10 — Document lifecycle exercises.** Deployment, inspection, pod recovery, rollout, rollback, and Talos diagnostics without SSH.
 - [ ] **K8S-11 — Design unattended maintenance.** Make schedule/timezone configurable; separate Talos image updates, Kubernetes upgrades, and application releases. Require supported upgrade paths, backups, recovery tests, health checks, notification, and explicit handling of single-node downtime.
 - [ ] **TLS-05 — Configure cert-manager.** Provide DNS-01 issuer examples and private credential references; verify staging issuance before production.
@@ -76,9 +76,9 @@ Optional and staged; design and tasks in [`add-optional-observability`](../opens
 
 - [x] **OBS-01 — Emit optional application telemetry.** Export OpenTelemetry logs, traces, and metrics only when `OTEL_EXPORTER_OTLP_ENDPOINT` is supplied at runtime; otherwise behave as today. Instrument polling and Home Assistant reads with low-cardinality labels. Allow sanitized dashboard and Home Assistant URLs (including approved entity paths) only in internal log bodies; exclude credentials, URL user-info, queries and fragments, payloads, and readings from all exported signals. Keep the dashboard unaffected by telemetry failures and test the export boundary with synthetic sentinels.
 - [x] **OBS-02 — Provide a local Aspire environment.** A development-only AppHost runs the dashboard in synthetic mode with the Aspire dashboard; real data only through local user secrets. Keep it out of the image build context.
-- [ ] **OBS-03 — Prepare cluster storage and capacity.** Measure headroom, provide persistent storage on a dedicated volume, and document a disk and memory budget before installing telemetry backends.
-- [ ] **OBS-04 — Install collector, logs, and query UI.** OpenTelemetry Collector with bounded queues and attribute deletion, Loki with explicit retention, and authenticated private Grafana. Public manifests contain placeholders only.
-- [ ] **OBS-05 — Add traces, metrics, and dashboards.** Tempo and Prometheus with explicit retention and size limits, a provisioned dashboard, and verified failure and recovery behaviour. Telemetry history is disposable.
+- [x] **OBS-03 — Prepare cluster storage and capacity.** Measure headroom, provide persistent storage on a dedicated volume, and document a disk and memory budget before installing telemetry backends.
+- [x] **OBS-04 — Install collector, logs, and query UI.** OpenTelemetry Collector with bounded queues and attribute deletion, Loki with explicit retention, and authenticated private Grafana. Public manifests contain placeholders only.
+- [x] **OBS-05 — Add traces, metrics, and dashboards.** Tempo and Prometheus with explicit retention and size limits, a provisioned dashboard, and verified failure and recovery behaviour. Telemetry history is disposable.
 
 Application OTLP export and failure isolation have been verified with synthetic
 data, including inspection of logs, traces, and metrics sent to a loopback
@@ -88,7 +88,17 @@ The [candidate rehearsal](https://github.com/antonrademaker/home/actions/runs/49
 passed the image privacy gate without publication. The accepted SPDX SBOM
 includes the OpenTelemetry components and excludes the development AppHost.
 The accepted image passed cold start and restart with all five synthetic
-sources healthy and OTLP disabled. Cluster milestones remain open.
+sources healthy and OTLP disabled.
+
+In the cluster, telemetry runs on a dedicated volume through its own
+StorageClass, isolated from system and application storage. Logs, traces and
+metrics from the dashboard were queried in Grafana; a sampled export contained
+household hosts and entity IDs only inside sanitized URL log bodies, and span
+attributes and metric labels held only generic keys and route templates. With
+the Collector stopped, the dashboard stayed ready with all sources available.
+Deleting a backend's volume recovered it empty, and Grafana's data sources and
+dashboard returned from configuration after a restart. Versions and example
+values are in [`infra/observability`](../infra/observability/).
 
 ## Open implementation choices
 

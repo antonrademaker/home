@@ -1,0 +1,29 @@
+# Verified together on the single-node Talos cluster. Review compatibility before upgrades.
+# Grafana moved its open-source charts to grafana-community in 2026; the grafana/loki
+# chart now targets Grafana Enterprise Logs and must not be used here.
+charts:
+  opentelemetry-collector:
+    repository: https://open-telemetry.github.io/opentelemetry-helm-charts
+    version: 0.185.0
+    image: docker.io/otel/opentelemetry-collector-k8s:0.167.0
+  loki:
+    repository: https://grafana-community.github.io/helm-charts
+    version: 22.8.0
+    image: docker.io/grafana/loki:3.7.11
+  grafana:
+    repository: https://grafana-community.github.io/helm-charts
+    version: 15.7.0
+    image: docker.io/grafana/grafana:13.4.1
+  tempo:
+    repository: https://grafana-community.github.io/helm-charts
+    version: 3.2.2
+    image: docker.io/grafana/tempo:3.1.2
+  prometheus:
+    repository: https://prometheus-community.github.io/helm-charts
+    version: 31.3.1
+    image: quay.io/prometheus/prometheus:v3.17.0
+manifests:
+  local-path-provisioner:
+    image: docker.io/rancher/local-path-provisioner@sha256:1032cd465cdc5be1a30ac0516d19faa853effcb8affba6b5a3d9c71779dc54a7
+  helper:
+    image: docker.io/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028

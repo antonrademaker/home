@@ -1,0 +1,263 @@
+{
+  "uid": "home-energy-overview",
+  "title": "Home energy dashboard",
+  "tags": [
+    "home-energy"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "1m",
+  "time": {
+    "to": "now",
+    "from": "now-6h"
+  },
+  "templating": {
+    "list": [
+      {
+        "query": "home-energy-dashboard",
+        "hide": 2,
+        "type": "constant",
+        "name": "service"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "Poll outcomes per area",
+      "targets": [
+        {
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "expr": "sum by (energy_area, outcome) (rate(home_energy_poll_count_total[$__rate_interval]))",
+          "legendFormat": "{{energy_area}} {{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "gridPos": {
+        "y": 0,
+        "x": 0,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "id": 1
+    },
+    {
+      "title": "Poll duration p95 per area",
+      "targets": [
+        {
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, energy_area) (rate(home_energy_poll_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{energy_area}}",
+          "refId": "A"
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "gridPos": {
+        "y": 0,
+        "x": 12,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "id": 2
+    },
+    {
+      "title": "Data age per area",
+      "targets": [
+        {
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "expr": "max by (energy_area) (home_energy_data_age_seconds)",
+          "legendFormat": "{{energy_area}}",
+          "refId": "A"
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "gridPos": {
+        "y": 8,
+        "x": 0,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "id": 3
+    },
+    {
+      "title": "HTTP requests by route and status",
+      "targets": [
+        {
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "expr": "sum by (http_route, http_response_status_code) (rate(http_server_request_duration_seconds_count[$__rate_interval]))",
+          "legendFormat": "{{http_route}} {{http_response_status_code}}",
+          "refId": "A"
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "gridPos": {
+        "y": 8,
+        "x": 12,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "id": 4
+    },
+    {
+      "title": "HTTP latency p95 by route",
+      "targets": [
+        {
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{http_route}}",
+          "refId": "A"
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "gridPos": {
+        "y": 16,
+        "x": 0,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "id": 5
+    },
+    {
+      "id": 6,
+      "targets": [
+        {
+          "datasource": {
+            "uid": "loki",
+            "type": "loki"
+          },
+          "expr": "{service_name=\"$service\"} | severity_text=~\"(?i)warn.*|error|critical|fatal\"",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "y": 16,
+        "x": 12,
+        "w": 12,
+        "h": 8
+      },
+      "type": "logs",
+      "datasource": {
+        "uid": "loki",
+        "type": "loki"
+      },
+      "title": "Warnings and errors",
+      "options": {
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      }
+    }
+  ]
+}

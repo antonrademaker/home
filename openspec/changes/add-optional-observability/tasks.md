@@ -49,27 +49,27 @@ Roadmap IDs: OBS-01 covers groups 1–3, OBS-02 group 4, OBS-03 group 5, OBS-04 
 ## 5. Cluster storage and capacity (OBS-03)
 
 - [x] 5.1 Measure node headroom using the platform's statistics and live workload requests. Record deployment-specific figures in private planning. Verify that headroom covers the initial requests plus a safety margin, or decide to reduce scope or add capacity.
-- [ ] 5.2 Add a sanitized persistent-volume configuration example and pin its provisioner version. Apply the private configuration. Verify by binding a disposable test volume, writing to it, deleting it, and confirming it is isolated from system storage.
+- [x] 5.2 Add a sanitized persistent-volume configuration example and pin its provisioner version. Apply the private configuration. Verify by binding a disposable test volume, writing to it, deleting it, and confirming it is isolated from system storage.
 
 ## 6. Phase A: Collector, Loki and Grafana (OBS-04)
 
-- [ ] 6.1 Add `infra/observability/` with `versions.yaml`, pinned chart and image versions, placeholder `*.example.yaml` values and a README. Verify that the chart sources are the currently maintained repositories and that the examples pass `helm template` with no real values.
-- [ ] 6.2 Install the Collector with `memory_limiter`, `k8sattributes`, attribute deletion, `batch`, bounded `sending_queue` and retry with a maximum elapsed time. Use only ClusterIP Services. Verify that the pod is ready and that OTLP is reachable only inside the cluster.
-- [ ] 6.3 Install Loki as a single binary on a PVC, with compactor retention of 168h and low-cardinality labels. Verify that the retention configuration is active in the running configuration and that a test log is queryable.
-- [ ] 6.4 Install Grafana with anonymous access disabled, admin credentials from a private Secret, and data sources provisioned from configuration. Verify access through `kubectl port-forward`, and that unauthenticated access is refused.
-- [ ] 6.5 Add the OTLP variables to the private dashboard ConfigMap, save a rollback snapshot and restart the deployment. Verify that dashboard logs appear in Grafana, `/health/sources` is unchanged, and a sample of exported logs contains no prohibited values; any household hosts or entity IDs appear only in approved sanitized URL bodies.
+- [x] 6.1 Add `infra/observability/` with `versions.yaml`, pinned chart and image versions, placeholder `*.example.yaml` values and a README. Verify that the chart sources are the currently maintained repositories and that the examples pass `helm template` with no real values.
+- [x] 6.2 Install the Collector with `memory_limiter`, `k8sattributes`, attribute deletion, batching (exporter `sending_queue.batch`, since the `batch` processor is deprecated), bounded `sending_queue` and retry with a maximum elapsed time. Use only ClusterIP Services. Verify that the pod is ready and that OTLP is reachable only inside the cluster.
+- [x] 6.3 Install Loki as a single binary on a PVC, with compactor retention of 168h and low-cardinality labels. Verify that the retention configuration is active in the running configuration and that a test log is queryable.
+- [x] 6.4 Install Grafana with anonymous access disabled, admin credentials from a private Secret, and data sources provisioned from configuration. Verify access (`kubectl port-forward` or a LAN-only HTTPS Ingress with a DNS-01 certificate), and that unauthenticated access is refused.
+- [x] 6.5 Add the OTLP variables to the private dashboard ConfigMap, save a rollback snapshot and restart the deployment. Verify that dashboard logs appear in Grafana, `/health/sources` is unchanged, and a sample of exported logs contains no prohibited values; any household hosts or entity IDs appear only in approved sanitized URL bodies.
 
 ## 7. Phase B: Tempo, Prometheus and dashboards (OBS-05)
 
-- [ ] 7.1 Install Tempo in monolithic mode on a PVC with 72h block retention, and enable the trace pipeline in the Collector. Verify that poll and request traces are visible in Grafana.
-- [ ] 7.2 Install the Prometheus server with the OTLP receiver, 14d retention and a 4GB size limit on a 5Gi PVC, and enable the metrics pipeline in the Collector. Verify that the `home_energy.*` and HTTP metrics can be queried.
-- [ ] 7.3 Provision a generic dashboard JSON for the energy dashboard: poll outcomes, poll duration, data age per area, and request rate and latency. Keep it in public `infra/observability/` with no household values. Verify that it loads from configuration after a Grafana pod restart.
-- [ ] 7.4 Exercise failure and recovery:
+- [x] 7.1 Install Tempo in monolithic mode on a PVC with 72h block retention, and enable the trace pipeline in the Collector. Verify that poll and request traces are visible in Grafana.
+- [x] 7.2 Install the Prometheus server with the OTLP receiver, 14d retention and a 4GB size limit on a 5Gi PVC, and enable the metrics pipeline in the Collector. Verify that the `home_energy.*` and HTTP metrics can be queried.
+- [x] 7.3 Provision a generic dashboard JSON for the energy dashboard: poll outcomes, poll duration, data age per area, and request rate and latency. Keep it in public `infra/observability/` with no household values. Verify that it loads from configuration after a Grafana pod restart.
+- [x] 7.4 Exercise failure and recovery:
   - Stop the Collector and verify that the dashboard keeps serving with healthy probes.
   - Delete a telemetry PVC and verify that the backend recovers with empty history and that Grafana is restored from configuration.
 
   Record the results in `.private/PLAN.md`.
-- [ ] 7.5 Update the measured requests and limits, and complete the K8S-09 and OBS ROADMAP entries with public, generic evidence. Verify that the ROADMAP checkboxes are ticked only for verified items.
+- [x] 7.5 Update the measured requests and limits, and complete the K8S-09 and OBS ROADMAP entries with public, generic evidence. Verify that the ROADMAP checkboxes are ticked only for verified items.
 
 ## Workflow follow-up
 

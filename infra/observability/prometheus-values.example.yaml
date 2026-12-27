@@ -1,0 +1,57 @@
+# Prometheus server only: receives OTLP metrics from the Collector, no Kubernetes discovery.
+rbac:
+  create: false
+serviceAccounts:
+  server:
+    create: true
+    automountServiceAccountToken: false
+
+alertmanager: {enabled: false}
+kube-state-metrics: {enabled: false}
+prometheus-node-exporter: {enabled: false}
+prometheus-pushgateway: {enabled: false}
+configmapReload:
+  prometheus:
+    enabled: false
+
+server:
+  image:
+    tag: v3.17.0
+  automountServiceAccountToken: false
+  extraFlags:
+    - web.enable-otlp-receiver
+  retention: 14d
+  retentionSize: 4GB
+  otlp:
+    translation_strategy: UnderscoreEscapingWithSuffixes
+    promote_resource_attributes:
+      - service.name
+      - service.instance.id
+      - k8s.namespace.name
+      - k8s.pod.name
+  tsdb:
+    out_of_order_time_window: 30m
+  global:
+    scrape_interval: 1m
+    evaluation_interval: 1m
+  persistentVolume:
+    enabled: true
+    storageClass: observability-local
+    accessModes: [ReadWriteOnce]
+    size: 5Gi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 768Mi}
+  service:
+    type: ClusterIP
+
+scrapeConfigs:
+  kubernetes-api-servers: {enabled: false}
+  kubernetes-nodes: {enabled: false}
+  kubernetes-nodes-cadvisor: {enabled: false}
+  kubernetes-service-endpoints: {enabled: false}
+  kubernetes-service-endpoints-slow: {enabled: false}
+  prometheus-pushgateway: {enabled: false}
+  kubernetes-services: {enabled: false}
+  kubernetes-pods: {enabled: false}
+  kubernetes-pods-slow: {enabled: false}

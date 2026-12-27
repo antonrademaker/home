@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: storage-check
+  namespace: observability-storage
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: observability-local
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: storage-check
+  namespace: observability-storage
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: docker.io/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          printf 'observability-storage-check\n' > /data/check
+          test "$(cat /data/check)" = "observability-storage-check"
+          echo "owner=$(stat -c '%u:%g' /data) mode=$(stat -c '%a' /data) write/read ok"
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: [ALL]}
+      volumeMounts: [{name: data, mountPath: /data}]
+  volumes:
+    - name: data
+      persistentVolumeClaim: {claimName: storage-check}

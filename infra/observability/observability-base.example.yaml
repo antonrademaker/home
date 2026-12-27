@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: grafana-https-redirect
+  namespace: observability
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: observability-dns-webhook-credential-reader
+  namespace: observability
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ovh-dns-credentials"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: observability-dns-webhook-credential-reader
+  namespace: observability
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: observability-dns-webhook-credential-reader
+subjects:
+  - kind: ServiceAccount
+    name: ovh-dns-webhook
+    namespace: cert-manager
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: observability-production
+  namespace: observability
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: observability-acme-production
+    solvers:
+      - selector:
+          dnsNames: [grafana.example.test]
+        dns01:
+          cnameStrategy: None
+          webhook:
+            groupName: acme.example.net
+            solverName: ovh
+            config:
+              endpoint: ovh-eu
+              authenticationMethod: application
+              applicationKeyRef: {name: ovh-dns-credentials, key: applicationKey}
+              applicationSecretRef: {name: ovh-dns-credentials, key: applicationSecret}
+              applicationConsumerKeyRef: {name: ovh-dns-credentials, key: applicationConsumerKey}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  secretName: grafana-tls
+  issuerRef:
+    name: observability-production
+    kind: Issuer
+  dnsNames: [grafana.example.test]
