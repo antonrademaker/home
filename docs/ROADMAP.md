@@ -61,7 +61,7 @@ Acceptance: a reproducible deployment supports trusted HTTPS and the intended pr
 
 ## Operations
 
-- [ ] **OPS-03 — Verify rollout and rollback.** Exercise version changes and document compatibility requirements.
+- [x] **OPS-03 — Verify rollout and rollback.** Exercise version changes and document compatibility requirements. Verified: rolled the running dashboard back one release by image digest and forward again with `kubectl rollout undo`; each rollout completed in seconds with every data source available and HTTPS healthy, and no alert fired. Compatibility requirements and the rollback procedure are in [`infra/dashboard`](../infra/dashboard/README.md#releases-and-rollback).
 - [ ] **OPS-04 — Test backup and recovery.** Protect etcd snapshots, machine secrets, and runtime configuration in encrypted off-node storage. Test restoration and separately recoverable keys.
 - [ ] **OPS-05 — Observe sustained operation.** Check resource usage, restart count, image storage, and logs over representative operation.
 - [ ] **OPS-06 — Write the runbook.** Cover setup, upgrades, rotation, certificate renewal, backup/restore, troubleshooting, and expected command outcomes.
