@@ -53,7 +53,9 @@ rendered Secrets. Versions are pinned in `versions.yaml`.
   after five minutes.
 - `alternateConfig` replaces the chart's default receivers instead of merging them.
 - Every signal passes attribute deletion for full URLs, query strings, client
-  addresses, user agents, HTTP headers and secret-like keys. Logs and traces also
-  pass a transform that keeps at most four characters of a Guider player token.
+  addresses, user agents, HTTP headers, Blazor circuit IDs and secret-like keys.
+  Logs and traces also pass a transform that keeps at most four characters of a
+  Guider player token, leaving route templates such as `{Token}` intact, and span
+  names of the form `Circuit <id>` are shortened to `Circuit`.
 - Data sources and the dashboard come from configuration, not from Grafana's
   volume, so they return after a restart or a lost volume.
