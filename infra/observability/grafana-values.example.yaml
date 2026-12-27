@@ -116,9 +116,28 @@ dashboardProviders:
         allowUiUpdates: false
         options:
           path: /var/lib/grafana/dashboards/home-energy
+      - name: cluster
+        orgId: 1
+        folder: Cluster
+        type: file
+        disableDeletion: true
+        allowUiUpdates: false
+        options:
+          path: /var/lib/grafana/dashboards/cluster
 
 dashboardsConfigMaps:
   home-energy: grafana-dashboards-home-energy
+  cluster: grafana-dashboards-cluster
+
+# Alert rules, contact point and policy (grafana-alerting.yaml). The contact point
+# URL is a secret, so it comes from Secret grafana-alerting as an environment variable.
+envFromSecrets:
+  - name: grafana-alerting
+extraConfigmapMounts:
+  - name: alerting-provisioning
+    mountPath: /etc/grafana/provisioning/alerting
+    configMap: grafana-alerting-provisioning
+    readOnly: true
 
 grafana.ini:
   server:

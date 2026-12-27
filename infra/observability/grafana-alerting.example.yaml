@@ -1,0 +1,176 @@
+# Grafana alerting provisioning, mounted from ConfigMap grafana-alerting-provisioning.
+# Kept out of the Helm values so {{ }} templates are not rendered by Helm.
+# GRAFANA_HA_WEBHOOK_URL comes from Secret grafana-alerting.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: home-assistant
+    receivers:
+      - uid: home-assistant-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: ${GRAFANA_HA_WEBHOOK_URL}
+          httpMethod: POST
+
+policies:
+  - orgId: 1
+    receiver: home-assistant
+    group_by: [alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 12h
+
+groups:
+  - orgId: 1
+    name: cluster
+    folder: Alerts
+    interval: 1m
+    rules:
+      - uid: energy-data-stale
+        title: Energy data stale
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: max by (energy_area) (home_energy_data_age_seconds)
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [1800]}
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          title: Energiedata verouderd
+          summary: >-
+            {{ $labels.energy_area }}: laatste geslaagde poll {{ humanizeDuration $values.A.Value }} geleden.
+            Controleer de bron in het dashboard en Home Assistant.
+        labels: {severity: warning}
+
+      - uid: dashboard-not-reporting
+        title: Dashboard not reporting
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: absent_over_time(home_energy_poll_count_total[10m])
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          title: Energiedashboard meldt niets
+          summary: >-
+            Al 10 minuten geen metrics van het energiedashboard. Het dashboard,
+            de OpenTelemetry Collector of Prometheus is uitgevallen.
+        labels: {severity: critical}
+
+      - uid: guider-not-reporting
+        title: Guider not reporting
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: absent_over_time(dotnet_gc_collections_total{service_name="guider"}[10m])
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          title: Guider meldt niets
+          summary: >-
+            Al 10 minuten geen metrics van Guider. Guider, de OpenTelemetry
+            Collector of Prometheus is uitgevallen.
+        labels: {severity: critical}
+
+      - uid: volume-almost-full
+        title: Volume almost full
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                max by (namespace, persistentvolumeclaim)
+                (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes)
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.8]}
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          title: Schijf bijna vol
+          summary: >-
+            {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is
+            {{ humanizePercentage $values.A.Value }} vol.
+        labels: {severity: warning}
+
+      - uid: volume-metrics-missing
+        title: Volume metrics missing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: absent_over_time(kubelet_volume_stats_capacity_bytes[10m])
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          title: Schijfgebruik onbekend
+          summary: >-
+            Prometheus leest geen volumemetrics meer van de kubelet, dus
+            "Schijf bijna vol" kan niet waarschuwen.
+        labels: {severity: warning}
