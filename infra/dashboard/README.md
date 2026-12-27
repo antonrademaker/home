@@ -89,6 +89,19 @@ for an explicitly selected prior revision. Rollout undo restores the pod templat
 it does **not** restore separately changed ConfigMaps or Secrets. Restore their
 matching private revision and restart the Deployment when needed.
 
+Check compatibility before rolling back to an earlier image:
+
+- The dashboard keeps no persistent state, so an earlier image reads the same data
+  sources without migration.
+- The earlier image must start with the current runtime configuration. Compare the
+  configuration keys between the two releases; restore the matching private
+  configuration revision if a key was renamed or became required.
+- Releases without optional telemetry ignore the `OTEL_*` settings. While such a
+  release runs, "not reporting" alerts fire once their absence window passes.
+- `rollout undo` does not update the `kubectl.kubernetes.io/last-applied-configuration`
+  annotation. If the Deployment is managed with `kubectl apply`, re-apply the
+  intended manifest afterwards.
+
 HTTPS requires a separate cert-manager Issuer and Certificate, followed by a TLS
 Ingress reference. Verify staging DNS-01 issuance before production and enable HTTP
 redirect only once the trusted certificate is Ready. Automatic renewal requires a
