@@ -1,0 +1,145 @@
+image:
+  registry: docker.io
+  repository: grafana/grafana
+  tag: "13.4.1"
+
+replicas: 1
+
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+
+persistence:
+  enabled: true
+  type: pvc
+  storageClassName: observability-local
+  size: 1Gi
+  accessModes: [ReadWriteOnce]
+
+# fsGroup sets ownership on the local volume; no root init container needed.
+initChownData:
+  enabled: false
+
+automountServiceAccountToken: false
+rbac:
+  create: false
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+testFramework:
+  enabled: false
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 472
+  runAsGroup: 472
+  fsGroup: 472
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile: {type: RuntimeDefault}
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+  capabilities: {drop: [ALL]}
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 384Mi}
+
+ingress:
+  enabled: true
+  ingressClassName: traefik
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: observability-grafana-https-redirect@kubernetescrd
+  hosts: [grafana.example.test]
+  path: /
+  pathType: Prefix
+  tls:
+    - hosts: [grafana.example.test]
+      secretName: grafana-tls
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki.observability.svc.cluster.local:3100
+        isDefault: true
+        editable: false
+        jsonData:
+          maxLines: 1000
+          derivedFields:
+            - name: TraceID
+              matcherType: label
+              matcherRegex: trace_id
+              datasourceUid: tempo
+              url: "$${__value.raw}"
+              urlDisplayLabel: View trace
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        access: proxy
+        url: http://tempo.observability.svc.cluster.local:3200
+        editable: false
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: loki
+            filterByTraceID: true
+            spanStartTimeShift: "-5m"
+            spanEndTimeShift: "5m"
+          serviceMap:
+            datasourceUid: prometheus
+          nodeGraph:
+            enabled: true
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus-server.observability.svc.cluster.local
+        editable: false
+        jsonData:
+          httpMethod: POST
+          timeInterval: 1m
+
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: home-energy
+        orgId: 1
+        folder: Home energy
+        type: file
+        disableDeletion: true
+        allowUiUpdates: false
+        options:
+          path: /var/lib/grafana/dashboards/home-energy
+
+dashboardsConfigMaps:
+  home-energy: grafana-dashboards-home-energy
+
+grafana.ini:
+  server:
+    domain: grafana.example.test
+    root_url: https://grafana.example.test/
+  auth.anonymous:
+    enabled: false
+  users:
+    allow_sign_up: false
+    allow_org_create: false
+  security:
+    cookie_secure: true
+    cookie_samesite: strict
+    disable_gravatar: true
+    strict_transport_security: true
+  analytics:
+    reporting_enabled: false
+    check_for_updates: false
+    check_for_plugin_updates: false
+    feedback_links_enabled: false
+  news:
+    news_feed_enabled: false
+  log:
+    mode: console

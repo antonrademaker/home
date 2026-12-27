@@ -1,0 +1,10 @@
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: observability-data
+provisioning:
+  diskSelector:
+    match: "'/dev/disk/by-id/REPLACE-WITH-DEDICATED-DISK-ID' in disk.symlinks"
+  minSize: 20GiB
+  grow: true
+filesystem:
+  type: xfs

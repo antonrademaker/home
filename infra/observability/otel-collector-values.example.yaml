@@ -1,0 +1,139 @@
+# OpenTelemetry Collector (Kubernetes distribution), one replica, cluster-internal only.
+fullnameOverride: otel-collector
+mode: deployment
+replicaCount: 1
+
+image:
+  repository: otel/opentelemetry-collector-k8s
+  tag: "0.167.0"
+command:
+  name: otelcol-k8s
+
+presets:
+  kubernetesAttributes:
+    enabled: true
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 256Mi}
+useGOMEMLIMIT: true
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile: {type: RuntimeDefault}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
+
+service:
+  type: ClusterIP
+
+ports:
+  jaeger-compact: {enabled: false}
+  jaeger-thrift: {enabled: false}
+  jaeger-grpc: {enabled: false}
+  zipkin: {enabled: false}
+
+alternateConfig:
+  extensions:
+    health_check:
+      endpoint: ${env:MY_POD_IP}:13133
+  receivers:
+    otlp:
+      protocols:
+        grpc: {endpoint: "${env:MY_POD_IP}:4317"}
+        http: {endpoint: "${env:MY_POD_IP}:4318"}
+  processors:
+    memory_limiter:
+      check_interval: 1s
+      limit_percentage: 80
+      spike_limit_percentage: 20
+    k8sattributes:
+      extract:
+        metadata: [k8s.namespace.name, k8s.pod.name, k8s.deployment.name, k8s.node.name]
+    # Drop request details that can carry secrets or household data.
+    attributes/scrub:
+      actions:
+        - {key: url.full, action: delete}
+        - {key: url.query, action: delete}
+        - {key: client.address, action: delete}
+        - {key: network.peer.address, action: delete}
+        - {key: user_agent.original, action: delete}
+        - {pattern: '^http\.request\.header\.', action: delete}
+        - {pattern: '^http\.response\.header\.', action: delete}
+        - {pattern: '(?i)(authori[sz]ation|cookie|token|password|secret)', action: delete}
+    # Second layer behind Guider's own masking: keep at most four characters of a player token.
+    transform/guider-tokens:
+      error_mode: ignore
+      log_statements:
+        - context: log
+          statements:
+            - replace_pattern(body, "(/(?:play|api/v1/player)/)([^/?#\\s\"'*]{4})[^/?#\\s\"'*]+", "$$1$$2***") where IsString(body)
+            - replace_all_patterns(attributes, "value", "(/(?:play|api/v1/player)/)([^/?#\\s\"'*]{4})[^/?#\\s\"'*]+", "$$1$$2***")
+      trace_statements:
+        - context: span
+          statements:
+            - replace_pattern(name, "(/(?:play|api/v1/player)/)([^/?#\\s\"'*]{4})[^/?#\\s\"'*]+", "$$1$$2***")
+            - replace_all_patterns(attributes, "value", "(/(?:play|api/v1/player)/)([^/?#\\s\"'*]{4})[^/?#\\s\"'*]+", "$$1$$2***")
+  exporters:
+    otlphttp/loki:
+      endpoint: http://loki.observability.svc.cluster.local:3100/otlp
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+        batch:
+          enabled: true
+          flush_timeout: 5s
+          min_size: 512
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 5m
+    otlp/tempo:
+      endpoint: tempo.observability.svc.cluster.local:4317
+      tls:
+        insecure: true
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+        batch:
+          enabled: true
+          flush_timeout: 5s
+          min_size: 512
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 5m
+    otlphttp/prometheus:
+      endpoint: http://prometheus-server.observability.svc.cluster.local/api/v1/otlp
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+        batch:
+          enabled: true
+          flush_timeout: 10s
+          min_size: 512
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 5m
+  service:
+    extensions: [health_check]
+    telemetry:
+      logs:
+        level: info
+      metrics:
+        level: none
+    pipelines:
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, attributes/scrub, transform/guider-tokens]
+        exporters: [otlphttp/loki]
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, attributes/scrub, transform/guider-tokens]
+        exporters: [otlp/tempo]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, attributes/scrub]
+        exporters: [otlphttp/prometheus]
