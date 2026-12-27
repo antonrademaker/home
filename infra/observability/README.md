@@ -18,25 +18,32 @@ rendered Secrets. Versions are pinned in `versions.yaml`.
 | `otel-collector-values.example.yaml` | Collector: memory limiter, Kubernetes attributes, attribute deletion, token masking, bounded exporter queues |
 | `loki-values.example.yaml` | Loki single binary, 168h retention through the compactor |
 | `tempo-values.example.yaml` | Tempo monolithic, 72h block retention |
-| `prometheus-values.example.yaml` | Prometheus server with the OTLP receiver, 14d / 4GB retention, no scrape targets beyond itself |
+| `prometheus-values.example.yaml` | Prometheus server with the OTLP receiver, 14d / 4GB retention, and kubelet volume and resource metrics |
+| `prometheus-rbac.example.yaml` | Read-only access to node metrics for Prometheus, without `nodes/proxy` |
 | `grafana-values.example.yaml` | Grafana with anonymous access off, admin from a Secret, provisioned data sources and dashboard |
 | `dashboard-home-energy.json` | Poll outcomes, poll duration, data age, HTTP rate and latency, warnings and errors |
+| `dashboard-cluster.json` | Node and per-pod CPU and memory, volume usage |
+| `grafana-alerting.example.yaml` | Alert rules, a webhook contact point and the notification policy |
 
 ## Install order
 
 1. Attach a dedicated disk, apply the Talos volume, then the storage manifests.
    Run the storage check, delete it, and confirm the claim's directory is removed.
 2. Create the namespace and issuer from `observability-base`, plus two private
-   Secrets: `ovh-dns-credentials` for DNS-01 and `grafana-admin` with
-   `admin-user` and `admin-password`.
+   Secrets: `ovh-dns-credentials` for DNS-01, `grafana-admin` with
+   `admin-user` and `admin-password`, and `grafana-alerting` with
+   `GRAFANA_HA_WEBHOOK_URL`, the webhook that receives alert notifications.
 3. Install Loki, Tempo and Prometheus, then the Collector, then Grafana:
 
    ```text
    helm upgrade --install loki grafana-community/loki --version 22.8.0 -n observability -f loki-values.yaml
    helm upgrade --install tempo grafana-community/tempo --version 3.2.2 -n observability -f tempo-values.yaml
+   kubectl apply -f prometheus-rbac.yaml
    helm upgrade --install prometheus prometheus-community/prometheus --version 31.3.1 -n observability -f prometheus-values.yaml
    helm upgrade --install otel-collector open-telemetry/opentelemetry-collector --version 0.185.0 -n observability -f otel-collector-values.yaml
    kubectl -n observability create configmap grafana-dashboards-home-energy --from-file=home-energy.json=dashboard-home-energy.json
+   kubectl -n observability create configmap grafana-dashboards-cluster --from-file=cluster.json=dashboard-cluster.json
+   kubectl -n observability create configmap grafana-alerting-provisioning --from-file=alerting.yaml=grafana-alerting.yaml
    helm upgrade --install grafana grafana-community/grafana --version 15.7.0 -n observability -f grafana-values.yaml
    ```
 
@@ -59,3 +66,22 @@ rendered Secrets. Versions are pinned in `versions.yaml`.
   names of the form `Circuit <id>` are shortened to `Circuit`.
 - Data sources and the dashboard come from configuration, not from Grafana's
   volume, so they return after a restart or a lost volume.
+- Prometheus scrapes the kubelet directly on port 10250 with a role that grants
+  only `nodes/metrics`. The chart's default node jobs go through the API
+  server's `nodes/proxy`, which also allows running commands in pods, so they
+  stay disabled. Only volume usage and node and pod CPU and memory are kept.
+- Alert rules live in a ConfigMap mounted into Grafana's provisioning folder
+  rather than in Helm values, so Grafana's `{{ }}` templates are not rendered
+  by Helm. The webhook URL is a secret and comes from an environment variable.
+- Alerts:
+  - data from an energy area older than 30 minutes;
+  - no metrics from the dashboard or Guider for 10 minutes, which also covers
+    a stopped Collector or Prometheus;
+  - a volume over 80% full;
+  - volume metrics missing.
+
+  Alerts and their resolution are sent once per group, then repeated every
+  12 hours while they last.
+- Shared failure boundaries: alerts need Grafana, Prometheus and the receiving
+  webhook. If Grafana, Prometheus or the node itself is down, no alert is
+  sent; if the receiver is down, notifications are lost.

@@ -65,7 +65,7 @@ Acceptance: a reproducible deployment supports trusted HTTPS and the intended pr
 - [ ] **OPS-04 — Test backup and recovery.** Protect etcd snapshots, machine secrets, and runtime configuration in encrypted off-node storage. Test restoration and separately recoverable keys.
 - [ ] **OPS-05 — Observe sustained operation.** Check resource usage, restart count, image storage, and logs over representative operation.
 - [ ] **OPS-06 — Write the runbook.** Cover setup, upgrades, rotation, certificate renewal, backup/restore, troubleshooting, and expected command outcomes.
-- [ ] **OPS-09 — Configure notifications.** Support private alert configuration, deduplication, and recovery messages. Document shared failure boundaries and unavailable notification channels.
+- [x] **OPS-09 — Configure notifications.** Support private alert configuration, deduplication, and recovery messages. Document shared failure boundaries and unavailable notification channels. Verified: provisioned Grafana alert rules post to a private webhook that notifies a phone; stopping the Collector fired the "not reporting" alerts after the configured delay and restoring it sent recovery messages that replaced them. Alerts are grouped, repeated at most every 12 hours, and the failure boundaries are documented in [`infra/observability`](../infra/observability/).
 - [ ] **OPS-08 — Review release contents.** Inspect intended public source/history, fixtures, logs, images, and CI output for personal information before publication.
 
 Acceptance: release is reproducible and recoverable, with documented maintenance and tested failure handling.
