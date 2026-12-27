@@ -72,7 +72,7 @@ Acceptance: release is reproducible and recoverable, with documented maintenance
 
 ## Observability
 
-Optional and staged; design and tasks in [`add-optional-observability`](../openspec/changes/add-optional-observability/).
+Optional and staged; design and tasks in [`add-optional-observability`](../openspec/changes/archive/2026-12-27-add-optional-observability/).
 
 - [x] **OBS-01 — Emit optional application telemetry.** Export OpenTelemetry logs, traces, and metrics only when `OTEL_EXPORTER_OTLP_ENDPOINT` is supplied at runtime; otherwise behave as today. Instrument polling and Home Assistant reads with low-cardinality labels. Allow sanitized dashboard and Home Assistant URLs (including approved entity paths) only in internal log bodies; exclude credentials, URL user-info, queries and fragments, payloads, and readings from all exported signals. Keep the dashboard unaffected by telemetry failures and test the export boundary with synthetic sentinels.
 - [x] **OBS-02 — Provide a local Aspire environment.** A development-only AppHost runs the dashboard in synthetic mode with the Aspire dashboard; real data only through local user secrets. Keep it out of the image build context.

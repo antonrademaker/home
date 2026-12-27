@@ -2,7 +2,7 @@
 
 OpenTelemetry Collector, Loki, Tempo, Prometheus and Grafana for the single-node
 Talos cluster. Design and verification steps are in the
-[`add-optional-observability`](../../openspec/changes/add-optional-observability/) change.
+[`add-optional-observability`](../../openspec/changes/archive/2026-12-27-add-optional-observability/) change.
 Telemetry history is disposable: losing a volume loses history, not configuration.
 
 Files here are examples with placeholders. Keep the real host names, issuer
