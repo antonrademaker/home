@@ -62,6 +62,8 @@ alternateConfig:
         - {key: client.address, action: delete}
         - {key: network.peer.address, action: delete}
         - {key: user_agent.original, action: delete}
+        # Blazor circuit IDs let a client resume a session; never store them.
+        - {key: aspnetcore.components.circuit.id, action: delete}
         - {pattern: '^http\.request\.header\.', action: delete}
         - {pattern: '^http\.response\.header\.', action: delete}
         - {pattern: '(?i)(authori[sz]ation|cookie|token|password|secret)', action: delete}
@@ -71,13 +73,14 @@ alternateConfig:
       log_statements:
         - context: log
           statements:
-            - replace_pattern(body, "(/(?:play|api/v1/player)/)([^/?#\\s\"'*]{4})[^/?#\\s\"'*]+", "$$1$$2***") where IsString(body)
-            - replace_all_patterns(attributes, "value", "(/(?:play|api/v1/player)/)([^/?#\\s\"'*]{4})[^/?#\\s\"'*]+", "$$1$$2***")
+            - replace_pattern(body, "(/(?:play|api/v1/player)/)([^/?#\\s\"'*{}]{4})[^/?#\\s\"'*{}]+", "$$1$$2***") where IsString(body)
+            - replace_all_patterns(attributes, "value", "(/(?:play|api/v1/player)/)([^/?#\\s\"'*{}]{4})[^/?#\\s\"'*{}]+", "$$1$$2***")
       trace_statements:
         - context: span
           statements:
-            - replace_pattern(name, "(/(?:play|api/v1/player)/)([^/?#\\s\"'*]{4})[^/?#\\s\"'*]+", "$$1$$2***")
-            - replace_all_patterns(attributes, "value", "(/(?:play|api/v1/player)/)([^/?#\\s\"'*]{4})[^/?#\\s\"'*]+", "$$1$$2***")
+            - replace_pattern(name, "^Circuit \\S+", "Circuit")
+            - replace_pattern(name, "(/(?:play|api/v1/player)/)([^/?#\\s\"'*{}]{4})[^/?#\\s\"'*{}]+", "$$1$$2***")
+            - replace_all_patterns(attributes, "value", "(/(?:play|api/v1/player)/)([^/?#\\s\"'*{}]{4})[^/?#\\s\"'*{}]+", "$$1$$2***")
   exporters:
     otlphttp/loki:
       endpoint: http://loki.observability.svc.cluster.local:3100/otlp
