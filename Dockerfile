@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:c1d04c8abb2a222dbf822f04d7bdf9d7a5149d28ca58f3be4309d101b3b3ce65 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831 AS build
 WORKDIR /src
 
 COPY global.json ./
@@ -17,7 +17,7 @@ RUN case "$IMAGE_VERSION" in \
        --configuration Release --output /app/publish \
        "-p:InformationalVersion=$IMAGE_VERSION" -p:IncludeSourceRevisionInInformationalVersion=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:926c3f61cc06a7e7f3e1138cb55e318db69c0c7e702b9abefe610bf869fe8223 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:7307feb1b08419ff3d001b9f0280fbc090f5ec31f8de3caddac5b460e9e284a9 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish/ ./
 COPY LICENSE /app/LICENSE
